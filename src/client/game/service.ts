@@ -1,19 +1,7 @@
-import type {
-  ApiError,
-  BuildRequest,
-  StateResponse,
-} from '../../shared/api';
-import {
-  makeChallenge,
-  utcDateKey,
-  type Challenge,
-} from '../../shared/challenge';
+import type { ApiError, BuildRequest, StateResponse } from '../../shared/api';
+import { utcDateKey } from '../../shared/challenge';
 import { dayStart } from '../../shared/blueprints';
-import {
-  applyPlace,
-  applyRemove,
-  type TowerState,
-} from '../../shared/rules';
+import { applyPlace, applyRemove, type TowerState } from '../../shared/rules';
 import type { PieceSpec } from '../../shared/structure';
 import {
   parseBuildResponse,
@@ -23,7 +11,6 @@ import {
 
 export type GameView = {
   dateKey: string;
-  challenge: Challenge;
   tower: TowerState;
   /** null when logged out. */
   username: string | null;
@@ -33,8 +20,7 @@ export type BuildResult =
   { ok: true; view: GameView } | { ok: false; reason: string; view: GameView };
 
 export type BuildOp =
-  | { op: 'place'; piece: PieceSpec }
-  | { op: 'remove'; slot: string };
+  { op: 'place'; piece: PieceSpec } | { op: 'remove'; slot: string };
 
 export type GameService = {
   load(): Promise<GameView>;
@@ -49,7 +35,6 @@ export type GameService = {
 
 const toView = (s: StateResponse): GameView => ({
   dateKey: s.dateKey,
-  challenge: makeChallenge(s.dateKey),
   tower: s.tower,
   username: s.username,
 });
@@ -145,13 +130,11 @@ const write = (key: string, tower: TowerState) => {
 
 export const createLocalService = (username = 'you') => {
   const dateKey = utcDateKey();
-  const challenge = makeChallenge(dateKey);
   const key = `skyshift:local:${dateKey}`;
   let tower: TowerState = read(key) ?? dayStart(dateKey);
 
   const view = (): GameView => ({
     dateKey,
-    challenge,
     tower,
     username,
   });

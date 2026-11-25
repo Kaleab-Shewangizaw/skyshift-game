@@ -1,27 +1,10 @@
-import type {
-  BuildRequest,
-  BuildResponse,
-  ShiftRequest,
-  ShiftResponse,
-  StateResponse,
-} from './api.ts';
+import type { BuildRequest, BuildResponse, StateResponse } from './api.ts';
 import { isValidDateKey } from './challenge.ts';
 import { parseTileKey } from './city.ts';
 import {
-  DECORATIONS,
-  MATERIALS,
-  type DecorId,
-  type MaterialId,
-} from './content.ts';
-import {
   emptyTower,
-  type Action,
   type Contribution,
   type ContributionKind,
-  type CrewRequest,
-  type Floor,
-  type BuildOp,
-  type ShiftKind,
   type TowerState,
 } from './rules.ts';
 import {
@@ -46,66 +29,8 @@ const isObject = (v: unknown): v is object =>
 const isCount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
-export const isMaterialId = (v: unknown): v is MaterialId =>
-  typeof v === 'string' && Object.hasOwn(MATERIALS, v);
-
-export const isDecorId = (v: unknown): v is DecorId =>
-  typeof v === 'string' && Object.hasOwn(DECORATIONS, v);
-
-const isShiftKind = (v: unknown): v is ShiftKind =>
-  v === 'build' || v === 'reinforce' || v === 'decorate';
-
-const isBuildOp = (v: unknown): v is BuildOp =>
-  v === 'place' || v === 'remove';
-
 const isContributionKind = (v: unknown): v is ContributionKind =>
-  isShiftKind(v) || isBuildOp(v);
-
-/** Returns a fresh Action object (unknown extra fields dropped), or null. */
-export const parseAction = (v: unknown): Action | null => {
-  if (!isObject(v) || !('kind' in v)) return null;
-  if (v.kind === 'reinforce') return { kind: 'reinforce' };
-  if (v.kind === 'build' && 'material' in v && isMaterialId(v.material)) {
-    return { kind: 'build', material: v.material };
-  }
-  if (v.kind === 'decorate' && 'decor' in v && isDecorId(v.decor)) {
-    return { kind: 'decorate', decor: v.decor };
-  }
-  return null;
-};
-
-export const parseShiftRequest = (v: unknown): ShiftRequest | null => {
-  if (!isObject(v) || !('dateKey' in v) || !('action' in v)) return null;
-  if (typeof v.dateKey !== 'string' || !isValidDateKey(v.dateKey)) return null;
-  const ask = 'ask' in v ? v.ask : null;
-  if (ask !== null && !isShiftKind(ask)) return null;
-  const action = parseAction(v.action);
-  return action ? { dateKey: v.dateKey, action, ask } : null;
-};
-
-const parseFloor = (v: unknown): Floor | null => {
-  if (
-    !isObject(v) ||
-    !('material' in v) ||
-    !('braces' in v) ||
-    !('decor' in v) ||
-    !('builtBy' in v)
-  )
-    return null;
-  if (
-    !isMaterialId(v.material) ||
-    !isCount(v.braces) ||
-    typeof v.builtBy !== 'string'
-  )
-    return null;
-  if (!Array.isArray(v.decor) || !v.decor.every(isDecorId)) return null;
-  return {
-    material: v.material,
-    braces: v.braces,
-    decor: [...v.decor],
-    builtBy: v.builtBy,
-  };
-};
+  v === 'place' || v === 'remove';
 
 export const parseContribution = (v: unknown): Contribution | null => {
   if (
@@ -121,12 +46,9 @@ export const parseContribution = (v: unknown): Contribution | null => {
     !isContributionKind(v.kind) ||
     typeof v.summary !== 'string' ||
     !isCount(v.at)
-  ) {
+  )
     return null;
-  }
-  // `teamwork` arrived with crew requests; older records default to false.
-  const teamwork = 'teamwork' in v && v.teamwork === true;
-  return { user: v.user, kind: v.kind, summary: v.summary, at: v.at, teamwork };
+  return { user: v.user, kind: v.kind, summary: v.summary, at: v.at };
 };
 
 const isPieceKind = (v: unknown): v is PieceKind =>
@@ -175,12 +97,6 @@ const parsePiece = (v: unknown): Piece | null => {
   return { ...spec, by: v.by, at: v.at };
 };
 
-const parseCrewRequest = (v: unknown): CrewRequest | null => {
-  if (!isObject(v) || !('kind' in v) || !('by' in v)) return null;
-  if (!isShiftKind(v.kind) || typeof v.by !== 'string') return null;
-  return { kind: v.kind, by: v.by };
-};
-
 const parseJson = (raw: string | undefined | null): unknown => {
   if (!raw) return undefined;
   try {
@@ -190,51 +106,19 @@ const parseJson = (raw: string | undefined | null): unknown => {
   }
 };
 
-export const parseContributionJson = (
-  raw: string | undefined | null
-): Contribution | null => parseContribution(parseJson(raw));
-
 export const parseTower = (v: unknown): TowerState | null => {
-  if (
-    !isObject(v) ||
-    !('floors' in v) ||
-    !('recent' in v) ||
-    !('shiftCount' in v)
-  )
-    return null;
-  if (
-    !Array.isArray(v.floors) ||
-    !Array.isArray(v.recent) ||
-    !isCount(v.shiftCount)
-  )
-    return null;
-  const floors = v.floors.map(parseFloor);
-  const recent = v.recent.map(parseContribution);
-  const okFloors = floors.filter((f): f is Floor => f !== null);
-  const okRecent = recent.filter((c): c is Contribution => c !== null);
-  if (okFloors.length !== floors.length || okRecent.length !== recent.length)
-    return null;
-  // Crew fields arrived later; towers saved before that start with an empty crew.
-  const request =
-    'request' in v && v.request !== null ? parseCrewRequest(v.request) : null;
-  const chain = 'chain' in v && isCount(v.chain) ? v.chain : 0;
-  const spirit = 'spirit' in v && isCount(v.spirit) ? v.spirit : 0;
+  if (!isObject(v) || !('recent' in v) || !Array.isArray(v.recent)) return null;
+  // The feed is cosmetic: entries that don't parse are dropped.
+  const recent = v.recent
+    .map(parseContribution)
+    .filter((c): c is Contribution => c !== null);
   // Keep only well-formed, unique tile keys.
   const pads = 'pads' in v ? parseTileKeys(v.pads) : [];
   const pieces =
     'pieces' in v && Array.isArray(v.pieces)
       ? v.pieces.map(parsePiece).filter((p): p is Piece => p !== null)
       : [];
-  return {
-    floors: okFloors,
-    recent: okRecent,
-    shiftCount: v.shiftCount,
-    request,
-    chain,
-    spirit,
-    pads,
-    pieces,
-  };
+  return { recent, pads, pieces };
 };
 
 const parseTileKeys = (v: unknown): string[] =>
@@ -265,34 +149,14 @@ export const parseStateResponse = (v: unknown): StateResponse | null => {
     !isObject(v) ||
     !('dateKey' in v) ||
     !('tower' in v) ||
-    !('myShift' in v) ||
     !('username' in v)
   )
     return null;
   if (typeof v.dateKey !== 'string' || !isValidDateKey(v.dateKey)) return null;
   if (v.username !== null && typeof v.username !== 'string') return null;
   const tower = parseTower(v.tower);
-  const myShift = v.myShift === null ? null : parseContribution(v.myShift);
-  if (!tower || (v.myShift !== null && !myShift)) return null;
-  return {
-    dateKey: v.dateKey,
-    tower,
-    myShift,
-    username: v.username,
-  };
-};
-
-export const parseShiftResponse = (v: unknown): ShiftResponse | null => {
-  if (!isObject(v) || !('ok' in v) || !('state' in v)) return null;
-  const state = parseStateResponse(v.state);
-  if (!state) return null;
-  if (v.ok === true && 'floorIndex' in v && isCount(v.floorIndex)) {
-    return { ok: true, state, floorIndex: v.floorIndex };
-  }
-  if (v.ok === false && 'reason' in v && typeof v.reason === 'string') {
-    return { ok: false, reason: v.reason, state };
-  }
-  return null;
+  if (!tower) return null;
+  return { dateKey: v.dateKey, tower, username: v.username };
 };
 
 export const parseBuildResponse = (v: unknown): BuildResponse | null => {

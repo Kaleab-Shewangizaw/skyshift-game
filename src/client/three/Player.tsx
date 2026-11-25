@@ -37,13 +37,7 @@ const LIFT_SPEED = 2.4;
  * a third-person camera that follows. Drag the screen to look around,
  * pinch or scroll to zoom.
  */
-export const Player = ({
-  colliders,
-  kind,
-  material,
-  onAim,
-  onCell,
-}: Props) => {
+export const Player = ({ colliders, kind, material, onAim, onCell }: Props) => {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const orbit = useRef<OrbitControls | null>(null);

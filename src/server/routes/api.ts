@@ -1,18 +1,10 @@
 import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
-import type {
-  ApiError,
-  BuildResponse,
-  StateResponse,
-} from '../../shared/api';
+import type { ApiError, BuildResponse, StateResponse } from '../../shared/api';
 import { utcDateKey } from '../../shared/challenge';
 import { parseBuildRequest } from '../../shared/validate';
 import { TowerBusyError } from '../core/txn';
-import {
-  CorruptTowerError,
-  doBuild,
-  loadState,
-} from '../core/tower';
+import { CorruptTowerError, doBuild, loadState } from '../core/tower';
 
 export const api = new Hono();
 
@@ -49,9 +41,7 @@ api.get('/state', async (c) => {
   const username = userId
     ? ((await reddit.getCurrentUsername()) ?? null)
     : null;
-  return c.json<StateResponse>(
-    await loadState(postId, dateKey, userId, username)
-  );
+  return c.json<StateResponse>(await loadState(postId, dateKey, username));
 });
 
 api.post('/build', async (c) => {
@@ -69,7 +59,7 @@ api.post('/build', async (c) => {
     ? ((await reddit.getCurrentUsername()) ?? null)
     : null;
   if (!userId || !username) {
-    const state = await loadState(postId, dateKey, undefined, null);
+    const state = await loadState(postId, dateKey, null);
     return c.json<BuildResponse>({
       ok: false,
       reason: 'Log in to Reddit to work on the site.',
@@ -77,7 +67,7 @@ api.post('/build', async (c) => {
     });
   }
   if (req.dateKey !== dateKey) {
-    const state = await loadState(postId, dateKey, userId, username);
+    const state = await loadState(postId, dateKey, username);
     return c.json<BuildResponse>({
       ok: false,
       reason: "A new day started on the site! Here's today's fresh site.",

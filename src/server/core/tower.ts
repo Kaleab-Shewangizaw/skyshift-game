@@ -12,49 +12,33 @@ import {
   type TowerState,
 } from '../../shared/rules';
 import { dayStart } from '../../shared/blueprints';
-import { parseContributionJson, parseTowerJson } from '../../shared/validate';
+import { parseTowerJson } from '../../shared/validate';
 
 // Redis layout (one round = one post on one UTC day):
 //   tower:{postId}:{dateKey}   string  JSON TowerState
-//   shifts:{postId}:{dateKey}  hash    userId -> JSON Contribution (one shift per user per day)
-// Both expire after ROUND_TTL_S so old days clean themselves up. The window is
-// generous so end-of-day results (stage 3) can still read yesterday's tower.
+// It expires after ROUND_TTL_S so old days clean themselves up.
 
 const ROUND_TTL_S = 60 * 60 * 24 * 14;
 
 export const towerKey = (postId: string, dateKey: string) =>
   `tower:${postId}:${dateKey}`;
-export const shiftsKey = (postId: string, dateKey: string) =>
-  `shifts:${postId}:${dateKey}`;
 
 export class CorruptTowerError extends Error {}
 
 export const loadState = async (
   postId: string,
   dateKey: string,
-  userId: string | undefined,
   username: string | null
 ): Promise<StateResponse> => {
-  const [rawTower, rawMine] = await Promise.all([
-    redis.get(towerKey(postId, dateKey)),
-    userId
-      ? redis.hGet(shiftsKey(postId, dateKey), userId)
-      : Promise.resolve(undefined),
-  ]);
+  const rawTower = await redis.get(towerKey(postId, dateKey));
   // Nobody has worked today yet: start from today's blueprint site.
   const tower = rawTower ? parseTowerJson(rawTower) : dayStart(dateKey);
   if (!tower)
     throw new CorruptTowerError(
       `Unreadable tower at ${towerKey(postId, dateKey)}`
     );
-  return {
-    dateKey,
-    tower,
-    myShift: parseContributionJson(rawMine),
-    username,
-  };
+  return { dateKey, tower, username };
 };
-
 
 type Editor = {
   postId: string;
@@ -65,8 +49,7 @@ type Editor = {
 };
 
 /**
- * Unlimited edits to the shared site (placing and removing pieces). They are
- * separate from the daily shift, so only the tower key is watched. `kind` is
+ * Unlimited edits to the shared site (placing and removing pieces). `kind` is
  * the feed entry the edit records, used to spot a retry that already committed.
  */
 const editTower = async (
@@ -75,19 +58,14 @@ const editTower = async (
   apply: (tower: TowerState) => { state: TowerState } | { error: string }
 ): Promise<BuildResponse> => {
   const tk = towerKey(p.postId, p.dateKey);
-  const sk = shiftsKey(p.postId, p.dateKey);
   return optimistic<BuildResponse>([tk], async (txn) => {
-    const [rawTower, rawMine] = await Promise.all([
-      redis.get(tk),
-      redis.hGet(sk, p.userId),
-    ]);
+    const rawTower = await redis.get(tk);
     const tower = rawTower ? parseTowerJson(rawTower) : dayStart(p.dateKey);
     if (!tower) {
       await txn.unwatch();
       throw new CorruptTowerError(`Unreadable tower at ${tk}`);
     }
-    const myShift = parseContributionJson(rawMine);
-    const state = { dateKey: p.dateKey, tower, myShift, username: p.username };
+    const state = { dateKey: p.dateKey, tower, username: p.username };
     // An earlier attempt of this request committed even though EXEC looked like a conflict.
     if (
       tower.recent.some(
@@ -112,7 +90,6 @@ const editTower = async (
         state: {
           dateKey: p.dateKey,
           tower: result.state,
-          myShift,
           username: p.username,
         },
       };

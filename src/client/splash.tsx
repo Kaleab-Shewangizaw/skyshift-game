@@ -4,20 +4,14 @@ import { requestExpandedMode } from '@devvit/web/client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { dailyBlueprint } from '../shared/blueprints';
-import { makeChallenge, utcDateKey } from '../shared/challenge';
+import { utcDateKey } from '../shared/challenge';
 
 // Inline (feed) view: keep it light. The full game loads in game.html.
 export const Splash = () => {
   const day = utcDateKey();
-  const c = makeChallenge(day);
   const bp = dailyBlueprint(day);
   return (
-    <div
-      className="flex h-full flex-col items-center justify-center gap-3 p-5 text-center"
-      style={{
-        background: `linear-gradient(${c.theme.sky[0]}, ${c.theme.sky[1]})`,
-      }}
-    >
+    <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#e7f6ff] p-5 text-center">
       <div className="text-5xl" aria-hidden>
         🏗️
       </div>

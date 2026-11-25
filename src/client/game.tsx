@@ -357,7 +357,7 @@ export const App = () => {
     );
   }
 
-  const { challenge, tower } = view;
+  const { tower } = view;
   const endsIn = formatLeft(roundEndsAt(view.dateKey) - now);
   const latest = tower.recent[0];
 
@@ -367,16 +367,11 @@ export const App = () => {
     planLeft[q.kind] = (planLeft[q.kind] ?? 0) + 1;
 
   return (
-    <div
-      ref={root}
-      className="relative h-full overflow-hidden"
-      style={{ background: challenge.theme.sky[1] }}
-    >
+    <div ref={root} className="relative h-full overflow-hidden bg-[#e7f6ff]">
       <div className="absolute inset-0 z-0">
         <Suspense fallback={null}>
           <City3D
             tower={tower}
-            challenge={challenge}
             insetTop={insets.top}
             insetBottom={insets.bottom}
             kind={kind}
@@ -400,16 +395,10 @@ export const App = () => {
               Skyshift · Day build
             </div>
             <h1 className="truncate text-[26px] font-bold leading-none text-white text-outline">
-              {challenge.theme.name}
+              {daily?.name ?? 'Skyshift'}
             </h1>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <span
-              className="chip px-2.5 py-0.5 text-xs font-bold"
-              title={challenge.condition.description}
-            >
-              {challenge.condition.icon} {challenge.condition.name}
-            </span>
             <span className="chip px-2.5 py-0.5 text-xs font-bold">
               ⏱ {endsIn}
             </span>
@@ -520,9 +509,6 @@ const blueprintJson = (pieces: readonly PieceSpec[]): string => {
 };
 
 const KIND_ICON: Record<ContributionKind, string> = {
-  build: '🏗️',
-  reinforce: '🔩',
-  decorate: '🌸',
   place: '🏗️',
   remove: '🗑',
 };

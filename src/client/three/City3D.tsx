@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { QUALITY } from './quality';
-import type { Challenge } from '../../shared/challenge';
 import type { TowerState } from '../../shared/rules';
 import {
   STOREY,
@@ -20,7 +19,6 @@ import { Structure, type BuildView } from './Structure';
 
 export type City3DProps = {
   tower: TowerState;
-  challenge: Challenge;
   /** Pixels covered by the HUD at the top and controls at the bottom. */
   insetTop: number;
   insetBottom: number;
@@ -36,9 +34,13 @@ export type City3DProps = {
 };
 
 const FOV = 50;
+// One daytime look for now; the art pass (phase 5) restyles the scene.
+const SKY_TOP = '#9ed4f2';
+const SKY_HORIZON = '#e7f6ff';
+const GROUND = '#7fa7b8';
+const night = false;
 
 export const City3D = (p: City3DProps) => {
-  const night = p.challenge.theme.tag === 'night';
   const { pads, pieces } = p.tower;
   const colliders = useMemo(
     () => buildColliders(pads, pieces, CRANE_POS),
@@ -73,29 +75,11 @@ export const City3D = (p: City3DProps) => {
       camera={{ fov: FOV, near: 0.6, far: 1500, position: [0, 8, 14] }}
       style={{ touchAction: 'none' }}
     >
-      <Sky
-        top={p.challenge.theme.sky[0]}
-        horizon={p.challenge.theme.sky[1]}
-        night={night}
-      />
+      <Sky top={SKY_TOP} horizon={SKY_HORIZON} night={night} />
       <Lights night={night} />
-      <City
-        night={night}
-        wind={p.challenge.condition.wind}
-        ground={p.challenge.theme.ground}
-        pads={pads}
-      />
-      <Structure
-        pieces={pieces}
-        pads={pads}
-        plan={p.plan}
-        build={p.build}
-      />
-      <Crane
-        x={CRANE_POS[0]}
-        z={CRANE_POS[1]}
-        buildingTop={buildingTop}
-      />
+      <City night={night} wind={1} ground={GROUND} pads={pads} />
+      <Structure pieces={pieces} pads={pads} plan={p.plan} build={p.build} />
+      <Crane x={CRANE_POS[0]} z={CRANE_POS[1]} buildingTop={buildingTop} />
       <Player
         colliders={colliders}
         onCell={p.onCell}
