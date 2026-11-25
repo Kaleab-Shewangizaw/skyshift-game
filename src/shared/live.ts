@@ -1,4 +1,3 @@
-import type { Block } from './plots.ts';
 import type { PieceSpec } from './structure.ts';
 import { parsePieceSpec } from './validate.ts';
 
@@ -31,8 +30,6 @@ export type LiveMessage =
       t: 'piece';
       sid: string;
       by: string;
-      /** Whose plot, or null for today's build. */
-      block: Block | null;
       /** The piece placed, or null when one was taken down. */
       place: PieceSpec | null;
       /** The slot of the piece taken down. */
@@ -49,9 +46,6 @@ export type Presence = {
   vz: number;
   crane: boolean;
 };
-
-/** A finished daily build, kept as a monument in the city. */
-export type SkylineEntry = { dateKey: string; name: string; by: string };
 
 /** Session ids are short random tokens. */
 export const isSid = (v: unknown): v is string =>
@@ -74,15 +68,6 @@ export const parsePresence = (v: unknown): Presence | null => {
   return { x, y, z, h, vx, vz, crane };
 };
 
-const parseBlock = (v: unknown): Block | null =>
-  isObject(v) &&
-  'bx' in v &&
-  'bz' in v &&
-  typeof v.bx === 'number' &&
-  typeof v.bz === 'number'
-    ? { bx: v.bx, bz: v.bz }
-    : null;
-
 export const parseLiveMessage = (v: unknown): LiveMessage | null => {
   if (!isObject(v) || !('t' in v) || !('sid' in v) || !isSid(v.sid))
     return null;
@@ -94,13 +79,12 @@ export const parseLiveMessage = (v: unknown): LiveMessage | null => {
     return p ? { t: 'pos', sid, user: v.user, ...p } : null;
   }
   if (v.t === 'piece' && 'by' in v && typeof v.by === 'string') {
-    const block = 'block' in v && v.block !== null ? parseBlock(v.block) : null;
     const place =
       'place' in v && v.place !== null ? parsePieceSpec(v.place) : null;
     const remove =
       'remove' in v && typeof v.remove === 'string' ? v.remove : null;
     if (!place && !remove) return null;
-    return { t: 'piece', sid, by: v.by, block, place, remove };
+    return { t: 'piece', sid, by: v.by, place, remove };
   }
   return null;
 };

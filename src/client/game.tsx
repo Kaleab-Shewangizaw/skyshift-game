@@ -25,15 +25,6 @@ import {
   progressOf,
 } from '../shared/blueprints';
 import { parseLiveMessage, type LiveMessage } from '../shared/live';
-import {
-  blockKey,
-  currentLevel,
-  plotAt,
-  placeOnPlot,
-  removeFromPlot,
-  tilesNeeded,
-  type Block,
-} from '../shared/plots';
 import { roundEndsAt } from '../shared/challenge';
 import {
   MAX_SITE_TILES,
@@ -68,7 +59,6 @@ import {
   type WallMaterial,
 } from '../shared/structure';
 import { PlanCard } from './components/PlanCard';
-import { PlotCard } from './components/PlotCard';
 import { SitePanel } from './components/SitePanel';
 import { WorkerHud } from './components/WorkerHud';
 import { CraneHud } from './components/CraneHud';
@@ -79,7 +69,6 @@ import {
   useKeyboard,
 } from './game/controls';
 import { floorHeight } from './three/layout';
-import { monuments } from './game/monuments';
 import { applyPieceChange } from './game/livePiece';
 import { activeRemotes, myPosition, updateRemote } from './game/remote';
 import {
@@ -128,14 +117,10 @@ const makeBackend = (): Backend =>
 
 type SiteFx = { work: SiteWork; x: number; z: number; key: number };
 
-/** The spot in front of the worker: where it is (own plot or today's build) and whether it can be built. */
+/** The spot in front of the worker and whether it can be built. */
 type Aim = {
   spec: PieceSpec;
   level: number;
-  /** Your plot, a neighbor's plot (helping), or today's build. */
-  where: 'plot' | 'help' | 'daily';
-  /** The neighbor's block, when helping. */
-  block?: Block;
   state: GhostState;
   reason: string | null;
 };
@@ -222,21 +207,6 @@ export const App = () => {
   const pieces = view?.tower.pieces;
   const pads = view?.tower.pads;
   const pallets = view?.tower.pallets;
-  // ---- Plots: everyone's land in this post's city ----
-  const plots = useMemo(() => view?.plots ?? [], [view]);
-  const myPlot = plots.find((p) => p.owner === me) ?? null;
-  const coins = view?.coins ?? 0;
-  const myLevel = myPlot ? currentLevel(myPlot) : null;
-  const plotPlan = useMemo(
-    () => (myPlot && myLevel ? myLevel.blueprint(myPlot.block) : null),
-    [myPlot, myLevel]
-  );
-  const plotProgress = useMemo(
-    () => (myPlot && plotPlan ? progressOf(plotPlan, myPlot.pieces) : null),
-    [myPlot, plotPlan]
-  );
-
-  // Where the worker aims decides the rules: their own plot, someone else's, or today's build.
   const dateKey = view?.dateKey;
   const daily = useMemo(
     () => (dateKey ? dailyBlueprint(dateKey) : null),
@@ -245,62 +215,18 @@ export const App = () => {
 
   const aim = useMemo((): Aim | null => {
     if (!target || !pieces || !pads || !pallets) return null;
-    const owner = plotAt(plots, target.spec);
-    // Whichever plan applies here guides the piece: its direction, material,
-    // and elevator shafts stacking up from the ground.
-    const ownerLevel = owner ? currentLevel(owner) : null;
-    const bp =
-      owner && ownerLevel
-        ? tilesNeeded(owner).length === 0
-          ? ownerLevel.blueprint(owner.block)
-          : null
-        : owner
-          ? null
-          : daily;
-    const spec = bp
-      ? fitToPlan(bp, owner ? owner.pieces : pieces, target.spec)
-      : target.spec;
+    // Today's plan guides the piece: its direction, material, and elevator
+    // shafts stacking up from the ground.
+    const spec = daily ? fitToPlan(daily, pieces, target.spec) : target.spec;
     const key = slotKey(spec);
-    if (owner && owner !== myPlot) {
-      // On a neighbor's plot you can add pieces from their plan.
-      const r = placeOnPlot(owner, spec, 0, me);
-      return {
-        ...target,
-        spec,
-        where: 'help',
-        block: owner.block,
-        state: r.ok ? 'ok' : 'bad',
-        reason: r.ok ? null : r.reason,
-      };
-    }
-    if (owner && myPlot) {
-      const there = myPlot.pieces.some((p) => slotKey(p) === key);
-      const c = there
-        ? removeFromPlot(myPlot, key)
-        : canPlace(myPlot.pieces, myPlot.tiles, spec, null);
-      const state: GhostState = !c.ok ? 'bad' : there ? 'remove' : 'ok';
-      return {
-        ...target,
-        spec,
-        where: 'plot',
-        state,
-        reason: c.ok ? null : c.reason,
-      };
-    }
     const there = pieces.some((p) => slotKey(p) === key);
     // Aiming at an existing piece offers to take it down; otherwise to place one.
     const c = there
       ? canRemove(pieces, key, me, pallets)
       : canPlace(pieces, pads, spec, pallets);
     const state: GhostState = !c.ok ? 'bad' : there ? 'remove' : 'ok';
-    return {
-      ...target,
-      spec,
-      where: 'daily',
-      state,
-      reason: c.ok ? null : c.reason,
-    };
-  }, [target, pieces, pads, pallets, me, plots, myPlot, daily]);
+    return { ...target, spec, state, reason: c.ok ? null : c.reason };
+  }, [target, pieces, pads, pallets, me, daily]);
 
   // ---- Today's community blueprint ----
   const progress = useMemo(
@@ -310,65 +236,16 @@ export const App = () => {
   const [cheer, setCheer] = useState<string | null>(null);
   // Does the spot the worker aims at match the plan?
   const planNote = useMemo(() => {
-    const bp = aim?.where === 'plot' ? plotPlan : daily;
-    if (!bp || !aim || aim.state === 'remove') return null;
-    const want = planAt(bp, aim.spec);
+    if (!daily || !aim || aim.state === 'remove') return null;
+    const want = planAt(daily, aim.spec);
     if (!want) return null;
     return want.material === aim.spec.material && want.dir === aim.spec.dir
       ? '✓ on the plan'
       : `the plan wants ${describePiece(want).replace(/ on floor \d+$/, '')} here`;
-  }, [daily, plotPlan, aim]);
+  }, [daily, aim]);
 
-  // The world the 3D scene shows: today's site plus every player's plot.
-  // Memoized: the scene rebuilds its colliders and meshes when these change.
-  const world = useMemo(() => {
-    if (!view) return null;
-    const t = view.tower;
-    const plotTiles = plots.flatMap((p) => p.tiles);
-    const memorial = monuments(view.skyline);
-    return {
-      ...t,
-      site: [...t.site, ...plotTiles],
-      pads: [...t.pads, ...plotTiles],
-      pieces: [
-        ...t.pieces,
-        ...plots.flatMap((p) => p.pieces),
-        ...memorial.pieces,
-      ],
-      plinths: memorial.plinths,
-    };
-  }, [view, plots]);
-  // The neighbor's plot the worker is standing on, if any.
-  const visiting = useMemo(
-    () =>
-      cell
-        ? (plots.find(
-            (p) =>
-              p !== myPlot &&
-              p.block.bx === blockOf(cell.x) &&
-              p.block.bz === blockOf(cell.z)
-          ) ?? null)
-        : null,
-    [cell, plots, myPlot]
-  );
-  const visitProgress = useMemo(() => {
-    const lvl = visiting ? currentLevel(visiting) : null;
-    return visiting && lvl
-      ? progressOf(lvl.blueprint(visiting.block), visiting.pieces)
-      : null;
-  }, [visiting]);
-  const plan = useMemo(
-    () => [
-      ...(progress?.missing ?? []),
-      ...(myPlot && plotProgress && tilesNeeded(myPlot).length === 0
-        ? plotProgress.missing
-        : []),
-      ...(visiting && visitProgress && tilesNeeded(visiting).length === 0
-        ? visitProgress.missing
-        : []),
-    ],
-    [progress, myPlot, plotProgress, visiting, visitProgress]
-  );
+  const world = view?.tower ?? null;
+  const plan = useMemo(() => progress?.missing ?? [], [progress]);
 
   // ---- Elevators: stand in a shaft and ride to the next floor ----
   // Elevators: where the shaft the worker stands in can take them.
@@ -404,18 +281,11 @@ export const App = () => {
   const act = async () => {
     if (!aim || aim.state === 'bad') return;
     const removing = aim.state === 'remove';
-    const block =
-      aim.where === 'help'
-        ? (aim.block ?? null)
-        : aim.where === 'plot'
-          ? (myPlot?.block ?? null)
-          : null;
     // Show it at once with the same rules the server uses; the server confirms.
     const before = viewRef.current;
     const shown = before
       ? applyPieceChange(before, {
           by: me,
-          block,
           place: removing ? null : aim.spec,
           remove: removing ? slotKey(aim.spec) : null,
         })
@@ -424,37 +294,6 @@ export const App = () => {
     const seq = ++actSeq.current;
     const latest = () => seq === actSeq.current;
     try {
-      if (aim.where === 'help' && aim.block) {
-        const owner = plots.find(
-          (p) => p.block.bx === aim.block?.bx && p.block.bz === aim.block.bz
-        );
-        const r = await service.plot({
-          op: 'help',
-          block: aim.block,
-          piece: aim.spec,
-        });
-        if (latest() || !r.ok) setView(r.view);
-        if (!r.ok) setNotice(r.reason);
-        else if (r.finished)
-          setCheer(
-            `🤝 You finished u/${owner?.owner ?? 'a neighbor'}'s ${r.finished}!`
-          );
-        return;
-      }
-      if (aim.where === 'plot') {
-        const r = await service.plot(
-          removing
-            ? { op: 'remove', slot: slotKey(aim.spec) }
-            : { op: 'place', piece: aim.spec }
-        );
-        if (latest() || !r.ok) setView(r.view);
-        if (!r.ok) setNotice(r.reason);
-        else if (r.finished)
-          setCheer(
-            `🏆 ${r.finished} finished! +🪙 ${r.bonus}. It's rented out now.`
-          );
-        return;
-      }
       const r = await service.build(
         removing
           ? { op: 'remove', slot: slotKey(aim.spec) }
@@ -557,44 +396,6 @@ export const App = () => {
       setBusy(false);
     }
   };
-
-  // ---- Your plot: claim it, travel to it, buy land ----
-  const [plotBusy, setPlotBusy] = useState(false);
-  const goToPlot = (b: Block) =>
-    // Land on the plot's corner cell, beside where the first building goes.
-    requestTeleport(48 * b.bx - 16.5, 48 * b.bz - 16.5);
-  const plotOp = async (
-    op: { op: 'claim' } | { op: 'buy' },
-    after?: (v: GameView) => void
-  ) => {
-    setPlotBusy(true);
-    try {
-      const r = await service.plot(op);
-      setView(r.view);
-      if (!r.ok) setNotice(r.reason);
-      else after?.(r.view);
-    } catch (e) {
-      setNotice(
-        e instanceof Error ? e.message : 'The city office is closed. Try again.'
-      );
-    } finally {
-      setPlotBusy(false);
-    }
-  };
-  const claimPlot = () =>
-    plotOp({ op: 'claim' }, (v) => {
-      const mine = v.plots.find((p) => p.owner === (v.username ?? 'you'));
-      if (mine) {
-        goToPlot(mine.block);
-        setCheer(
-          `🏠 Welcome to your plot on block ${blockKey(mine.block)}! Start with the brick cottage.`
-        );
-      }
-    });
-  const buyLand = () =>
-    plotOp({ op: 'buy' }, () =>
-      setCheer('🧾 Land bought and the pads are poured. Build away!')
-    );
 
   useEffect(() => {
     if (!cheer) return;
@@ -836,17 +637,9 @@ export const App = () => {
   const endsIn = formatLeft(roundEndsAt(view.dateKey) - now);
   const latest = tower.recent[0];
 
-  // Standing on your own block shows your plot's card; anywhere else, today's build.
-  const onMyPlot =
-    !!myPlot &&
-    !!cell &&
-    blockOf(cell.x) === myPlot.block.bx &&
-    blockOf(cell.z) === myPlot.block.bz;
-
   // What the plan where you stand still needs, piece by piece (hotbar badges).
-  const here = visiting ? visitProgress : onMyPlot ? plotProgress : progress;
   const planLeft: Partial<Record<PieceKind, number>> = {};
-  for (const q of here?.missing ?? [])
+  for (const q of progress?.missing ?? [])
     planLeft[q.kind] = (planLeft[q.kind] ?? 0) + 1;
 
   return (
@@ -858,8 +651,7 @@ export const App = () => {
       <div className="absolute inset-0 z-0">
         <Suspense fallback={null}>
           <City3D
-            tower={world ?? tower}
-            plinths={world?.plinths ?? []}
+            tower={tower}
             challenge={challenge}
             insetTop={insets.top}
             insetBottom={insets.bottom}
@@ -948,19 +740,6 @@ export const App = () => {
             >
               🏗️ Site work
             </button>
-            <span
-              className="chip px-2 py-0.5 text-[12px] font-bold"
-              title="Coins"
-            >
-              🪙 {coins}
-            </span>
-            <button
-              className="btn3d btn-yellow px-2.5 py-1 text-[12px] font-bold"
-              disabled={plotBusy}
-              onClick={myPlot ? () => goToPlot(myPlot.block) : claimPlot}
-            >
-              {myPlot ? '🏠 My plot' : '🏠 Get a plot'}
-            </button>
             <button
               className="btn3d btn-cream px-2.5 py-1 text-[12px] font-bold"
               onClick={() => requestTeleport(0, 3)}
@@ -996,35 +775,10 @@ export const App = () => {
           </div>
         )}
 
-        {!siteMode && visiting ? (
+        {!siteMode && daily && progress && (
           <div className="pointer-events-auto">
-            <PlotCard
-              plot={visiting}
-              progress={visitProgress}
-              coins={coins}
-              busy={plotBusy}
-              onBuy={buyLand}
-              visitor
-            />
+            <PlanCard blueprint={daily} progress={progress} />
           </div>
-        ) : !siteMode && onMyPlot && myPlot ? (
-          <div className="pointer-events-auto">
-            <PlotCard
-              plot={myPlot}
-              progress={plotProgress}
-              coins={coins}
-              busy={plotBusy}
-              onBuy={buyLand}
-            />
-          </div>
-        ) : (
-          !siteMode &&
-          daily &&
-          progress && (
-            <div className="pointer-events-auto">
-              <PlanCard blueprint={daily} progress={progress} />
-            </div>
-          )
         )}
 
         {/* The open gap: touches here go through to the 3D camera. */}
@@ -1156,9 +910,6 @@ const Ticker = ({ c, now }: { c: Contribution; now: number }) => (
     </div>
   </div>
 );
-
-/** City block of a grid cell index (blocks are 4 tiles = 16 cells apart). */
-const blockOf = (c: number) => Math.round(cellTile(c) / 4);
 
 const Centered = ({ children }: { children: ReactNode }) => (
   <div className="flex h-full flex-col items-center justify-center bg-gradient-to-b from-[#6c8cff] to-[#b18cff] p-6 text-center">

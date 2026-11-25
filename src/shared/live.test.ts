@@ -16,7 +16,6 @@ void test('live messages parse only with a session id and the right fields', () 
       t: 'piece',
       sid: 'abc123',
       by: 'ana',
-      block: null,
       place: piece,
       remove: null,
     }),
@@ -24,7 +23,6 @@ void test('live messages parse only with a session id and the right fields', () 
       t: 'piece',
       sid: 'abc123',
       by: 'ana',
-      block: null,
       place: piece,
       remove: null,
     }

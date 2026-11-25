@@ -2,19 +2,13 @@ import { Hono, type Context } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import type {
   ApiError,
-  PlotResponse,
   SiteResponse,
   StateResponse,
 } from '../../shared/api';
 import { utcDateKey } from '../../shared/challenge';
-import {
-  parseBuildRequest,
-  parsePlotRequest,
-  parseSiteRequest,
-} from '../../shared/validate';
+import { parseBuildRequest, parseSiteRequest } from '../../shared/validate';
 import { isSid, parsePresence, type LiveMessage } from '../../shared/live';
 import { announce } from '../core/live';
-import { collectRent, plotAction } from '../core/plots';
 import { TowerBusyError } from '../core/txn';
 import {
   CorruptTowerError,
@@ -84,66 +78,10 @@ api.get('/state', async (c) => {
   const username = userId
     ? ((await reddit.getCurrentUsername()) ?? null)
     : null;
-  // Rent from the player's buildings accrues while they're away.
-  if (userId) await collectRent(postId, userId, Date.now());
   if (userId && username)
     await redis.hSet(namesKey(postId), { [userId]: username });
   return c.json<StateResponse>(
     await loadState(postId, dateKey, userId, username)
-  );
-});
-
-api.post('/plot', async (c) => {
-  const { postId, userId } = context;
-  if (!postId)
-    return c.json(fail('This only works inside a Skyshift post.'), 400);
-  const body: unknown = await c.req.json().catch(() => null);
-  const req = parsePlotRequest(body);
-  if (!req) return c.json(fail("The city planner couldn't read that."), 400);
-
-  const dateKey = utcDateKey();
-  const username = userId
-    ? ((await reddit.getCurrentUsername()) ?? null)
-    : null;
-  if (!userId || !username) {
-    const state = await loadState(postId, dateKey, undefined, null);
-    return c.json<PlotResponse>({
-      ok: false,
-      reason: 'Log in to Reddit to get a plot.',
-      state,
-    });
-  }
-  return c.json<PlotResponse>(
-    await announced(
-      postId,
-      c,
-      username,
-      plotAction({
-        postId,
-        userId,
-        username,
-        request: req,
-        now: Date.now(),
-        state: () => loadState(postId, dateKey, userId, username),
-      }),
-      (r) => {
-        if (req.op === 'claim' || req.op === 'buy') return null;
-        // Placing on your own plot: find its block in the fresh state.
-        const block =
-          req.op === 'help'
-            ? req.block
-            : r.state.plots.find((q) => q.owner === username)?.block;
-        if (!block) return null;
-        return {
-          t: 'piece',
-          sid: sidOf(c),
-          by: username,
-          block,
-          place: req.op === 'remove' ? null : req.piece,
-          remove: req.op === 'remove' ? req.slot : null,
-        };
-      }
-    )
   );
 });
 
@@ -260,7 +198,6 @@ api.post('/build', async (c) => {
               t: 'piece',
               sid: sidOf(c),
               by: username,
-              block: null,
               place: req.op === 'place' ? req.piece : null,
               remove: req.op === 'remove' ? req.slot : null,
             }

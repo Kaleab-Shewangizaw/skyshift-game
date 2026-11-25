@@ -15,14 +15,7 @@ import {
   type SiteWork,
   type TowerState,
 } from '../../shared/rules';
-import {
-  dailyBlueprint,
-  dayStart,
-  planAt,
-  progressOf,
-} from '../../shared/blueprints';
-import type { PieceSpec } from '../../shared/structure';
-import { addCoins, readCity, recordSkyline } from './plots';
+import { dayStart } from '../../shared/blueprints';
 import { parseContributionJson, parseTowerJson } from '../../shared/validate';
 
 // Redis layout (one round = one post on one UTC day):
@@ -58,21 +51,14 @@ export const loadState = async (
     throw new CorruptTowerError(
       `Unreadable tower at ${towerKey(postId, dateKey)}`
     );
-  const city = await readCity(postId, userId);
   return {
     dateKey,
     tower,
     myShift: parseContributionJson(rawMine),
     username,
-    ...city,
   };
 };
 
-/** Today's part of the state; the city is added once the edit is saved. */
-type DayState = Omit<StateResponse, 'plots' | 'coins' | 'skyline'>;
-type DayResult =
-  | { ok: true; state: DayState }
-  | { ok: false; reason: string; state: DayState };
 
 type Editor = {
   postId: string;
@@ -94,7 +80,7 @@ const editTower = async (
 ): Promise<SiteResponse> => {
   const tk = towerKey(p.postId, p.dateKey);
   const sk = shiftsKey(p.postId, p.dateKey);
-  const r = await optimistic<DayResult>([tk], async (txn) => {
+  return optimistic<SiteResponse>([tk], async (txn) => {
     const [rawTower, rawMine] = await Promise.all([
       redis.get(tk),
       redis.hGet(sk, p.userId),
@@ -137,8 +123,6 @@ const editTower = async (
     }
     return RETRY;
   });
-  const city = await readCity(p.postId, p.userId);
-  return { ...r, state: { ...r.state, ...city } };
 };
 
 /** Demolish a city tile next to the site, or pour a pad on a site tile. */
@@ -149,51 +133,15 @@ export const doSiteWork = (
     applySiteWork(t, p.work, p.x, p.z, p.username, p.now)
   );
 
-/** Coins for each piece of today's blueprint a player puts in. */
-const DAILY_PIECE_COINS = 3;
-
-const placeDaily = async (
-  p: Editor,
-  piece: PieceSpec
-): Promise<SiteResponse> => {
-  const res = await editTower(p, 'place', (t) =>
-    applyPlace(t, piece, p.username, p.now)
-  );
-  const daily = dailyBlueprint(p.dateKey);
-  // The piece that finishes today's build puts it on the skyline.
-  if (res.ok) {
-    const prog = progressOf(daily, res.state.tower.pieces);
-    if (prog.done === prog.total) {
-      await recordSkyline(p.postId, {
-        dateKey: p.dateKey,
-        name: daily.name,
-        by: p.username,
-      });
-      res.state.skyline = (await readCity(p.postId, p.userId)).skyline;
-    }
-  }
-  const want = planAt(daily, piece);
-  if (
-    res.ok &&
-    want &&
-    want.material === piece.material &&
-    want.dir === piece.dir
-  ) {
-    await addCoins(p.postId, p.userId, DAILY_PIECE_COINS);
-    return {
-      ...res,
-      state: { ...res.state, coins: res.state.coins + DAILY_PIECE_COINS },
-    };
-  }
-  return res;
-};
-
 /** Place a piece, take down one of your own, or set down a crane delivery. */
 export const doBuild = (
   p: Editor & { request: BuildRequest }
 ): Promise<SiteResponse> => {
   const r = p.request;
-  if (r.op === 'place') return placeDaily(p, r.piece);
+  if (r.op === 'place')
+    return editTower(p, 'place', (t) =>
+      applyPlace(t, r.piece, p.username, p.now)
+    );
   if (r.op === 'return')
     return editTower(p, 'return', (t) =>
       applyReturn(t, r.pallet, p.username, p.now)
