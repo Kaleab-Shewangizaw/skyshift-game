@@ -1,5 +1,7 @@
 # Skyshift 3D: vision and plan
 
+> **Superseded 2026-11-25** by [PLAN-QUAKE.md](PLAN-QUAKE.md) (daily quake tower game). Kept for history.
+
 Captured 2026-11-19. Hackathon deadline: 2026-12-08 (about 19 days, solo, part-time).
 This document replaces the "pick 1 of 3 daily options" design with a hands-on
 3D construction game. The current 2D build stays playable until each 3D stage replaces it.
