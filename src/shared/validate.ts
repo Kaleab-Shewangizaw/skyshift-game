@@ -18,6 +18,13 @@ import {
   type PieceSpec,
   type WallMaterial,
 } from './structure.ts';
+import {
+  COLUMN_MATERIALS,
+  MAX_FLOORS,
+  type Axis,
+  type ColumnMaterial,
+  type SimPiece,
+} from './sim.ts';
 
 // Runtime guards for anything that crosses a trust boundary: request bodies
 // from the client and JSON read back from Redis. No casts: each guard narrows
@@ -185,4 +192,50 @@ export const parseBuildRequest = (v: unknown): BuildRequest | null => {
     return { dateKey: v.dateKey, op: 'remove', slot: v.slot };
   }
   return null;
+};
+
+// ---------- Quake towers ----------
+
+/** More pieces than any lot can hold: a cheap cap before anything else runs. */
+export const MAX_LAYOUT_PIECES = 6000;
+
+const isGridInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 64;
+
+const isAxis = (v: unknown): v is Axis => v === 'x' || v === 'z';
+
+const isColumnMaterial = (v: unknown): v is ColumnMaterial =>
+  typeof v === 'string' && COLUMN_MATERIALS.some((m) => m === v);
+
+/** One tower piece from untrusted JSON, with unknown fields dropped. */
+export const parseSimPiece = (v: unknown): SimPiece | null => {
+  if (!isObject(v) || !('kind' in v) || !('floor' in v)) return null;
+  const floor = v.floor;
+  if (!isGridInt(floor) || floor >= MAX_FLOORS) return null;
+  if (v.kind === 'damper') return { kind: 'damper', floor };
+  if (!('x' in v) || !('z' in v) || !isGridInt(v.x) || !isGridInt(v.z))
+    return null;
+  const { x, z } = v;
+  if (v.kind === 'slab') return { kind: 'slab', x, z, floor };
+  if (v.kind === 'column')
+    return 'material' in v && isColumnMaterial(v.material)
+      ? { kind: 'column', x, z, floor, material: v.material }
+      : null;
+  if (v.kind === 'beam' || v.kind === 'brace')
+    return 'dir' in v && isAxis(v.dir)
+      ? { kind: v.kind, x, z, floor, dir: v.dir }
+      : null;
+  return null;
+};
+
+/** A whole tower: every piece must parse, or the layout is rejected. */
+export const parseLayout = (v: unknown): SimPiece[] | null => {
+  if (!Array.isArray(v) || v.length > MAX_LAYOUT_PIECES) return null;
+  const out: SimPiece[] = [];
+  for (const item of v) {
+    const p = parseSimPiece(item);
+    if (!p) return null;
+    out.push(p);
+  }
+  return out;
 };
