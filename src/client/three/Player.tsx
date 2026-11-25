@@ -19,8 +19,6 @@ import { step, storeyOf, type Body, type Collider } from './physics';
 
 type Props = {
   colliders: readonly Collider[];
-  /** Site work: pull the camera up and back around the worker to see the tiles. */
-  overview: boolean;
   kind: PieceKind;
   material: WallMaterial;
   /** Called when the spot in front of the worker changes. */
@@ -42,7 +40,6 @@ const LIFT_SPEED = 2.4;
  */
 export const Player = ({
   colliders,
-  overview,
   kind,
   material,
   onAim,
@@ -72,26 +69,6 @@ export const Player = ({
   const lastCell = useRef('');
   /** An elevator ride in progress. */
   const riding = useRef<{ x: number; y: number; z: number } | null>(null);
-  // Camera offset (from the worker) to ease toward, and the one to come back to.
-  const wantOffset = useRef<THREE.Vector3 | null>(null);
-  const savedOffset = useRef<THREE.Vector3 | null>(null);
-
-  useEffect(() => {
-    const c = orbit.current;
-    if (!c) return;
-    const offset = camera.position.clone().sub(c.target);
-    if (overview) {
-      // Keep facing the same way, but rise up and back for a view over the tiles.
-      savedOffset.current = offset.clone();
-      const sph = new THREE.Spherical().setFromVector3(offset);
-      sph.radius = Math.max(sph.radius, 55);
-      sph.phi = 0.7;
-      wantOffset.current = new THREE.Vector3().setFromSpherical(sph);
-    } else if (savedOffset.current) {
-      wantOffset.current = savedOffset.current;
-      savedOffset.current = null;
-    }
-  }, [overview, camera]);
 
   useEffect(() => {
     const b = body.current;
@@ -113,14 +90,8 @@ export const Player = ({
       b.z - Math.cos(b.heading) * 12
     );
     c.update();
-    // Taking the camera by hand cancels any glide in progress.
-    const takeOver = () => {
-      wantOffset.current = null;
-    };
-    c.addEventListener('start', takeOver);
     orbit.current = c;
     return () => {
-      c.removeEventListener('start', takeOver);
       c.dispose();
       orbit.current = null;
     };
@@ -182,14 +153,6 @@ export const Player = ({
       // The camera rides along with the worker.
       camera.position.add(new THREE.Vector3(b.x - px, b.y - py, b.z - pz));
       c.target.set(b.x, b.y + EYE, b.z);
-      // Glide toward the requested view; dragging the camera cancels it.
-      const glide = wantOffset.current;
-      if (glide) {
-        const offset = camera.position.clone().sub(c.target);
-        offset.lerp(glide, Math.min(1, dt * 4));
-        camera.position.copy(c.target).add(offset);
-        if (offset.distanceTo(glide) < 0.2) wantOffset.current = null;
-      }
       c.update();
 
       const moving = Math.hypot(b.x - px, b.z - pz) / dt;

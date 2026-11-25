@@ -2,7 +2,6 @@ import type { Presence } from '../../shared/live';
 import type {
   ApiError,
   BuildRequest,
-  SiteRequest,
   StateResponse,
 } from '../../shared/api';
 import {
@@ -14,13 +13,11 @@ import { dayStart } from '../../shared/blueprints';
 import {
   applyPlace,
   applyRemove,
-  applySiteWork,
-  type SiteWork,
   type TowerState,
 } from '../../shared/rules';
 import type { PieceSpec } from '../../shared/structure';
 import {
-  parseSiteResponse,
+  parseBuildResponse,
   parseStateResponse,
   parseTower,
 } from '../../shared/validate';
@@ -33,7 +30,7 @@ export type GameView = {
   username: string | null;
 };
 
-export type SiteResult =
+export type BuildResult =
   { ok: true; view: GameView } | { ok: false; reason: string; view: GameView };
 
 export type BuildOp =
@@ -51,13 +48,8 @@ export const SESSION_ID = Math.random()
 
 export type GameService = {
   load(): Promise<GameView>;
-  /**
-   * Demolish city tile (x, z) next to the site, or pour a buildable pad on
-   * site tile (x, z). Unlimited.
-   */
-  siteWork(work: SiteWork, x: number, z: number): Promise<SiteResult>;
   /** Place a piece, or take down one of your own by its slot. Unlimited. */
-  build(op: BuildOp): Promise<SiteResult>;
+  build(op: BuildOp): Promise<BuildResult>;
   /** Report where this player's worker is, for live presence. Fire and forget. */
   presence(p: Presence): void;
 };
@@ -113,7 +105,7 @@ const request = async <T>(
 };
 
 const post = (path: string, body: unknown) =>
-  request(path, parseSiteResponse, {
+  request(path, parseBuildResponse, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -122,7 +114,7 @@ const post = (path: string, body: unknown) =>
 export const createServerService = (): GameService => {
   // The day the player is looking at, so the server can tell them if it rolled over.
   let dateKey = utcDateKey();
-  const result = (r: Awaited<ReturnType<typeof post>>): SiteResult => {
+  const result = (r: Awaited<ReturnType<typeof post>>): BuildResult => {
     dateKey = r.state.dateKey;
     return r.ok
       ? { ok: true, view: toView(r.state) }
@@ -133,10 +125,6 @@ export const createServerService = (): GameService => {
       const s = await request('/api/state', parseStateResponse);
       dateKey = s.dateKey;
       return toView(s);
-    },
-    async siteWork(work, x, z) {
-      const body: SiteRequest = { dateKey, work, x, z };
-      return result(await post('/api/site', body));
     },
     async build(op) {
       const body: BuildRequest = { dateKey, ...op };
@@ -194,7 +182,7 @@ export const createLocalService = (username = 'you') => {
     tower,
     username,
   });
-  const apply = (r: { state: TowerState } | { error: string }): SiteResult => {
+  const apply = (r: { state: TowerState } | { error: string }): BuildResult => {
     if ('error' in r) return { ok: false, reason: r.error, view: view() };
     tower = r.state;
     write(key, tower);
@@ -207,9 +195,6 @@ export const createLocalService = (username = 'you') => {
     },
     presence() {
       // Nobody else is here in local play.
-    },
-    async siteWork(work, x, z) {
-      return apply(applySiteWork(tower, work, x, z, username, Date.now()));
     },
     async build(op) {
       const at = Date.now();

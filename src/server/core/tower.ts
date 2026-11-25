@@ -2,15 +2,13 @@ import { redis } from '@devvit/web/server';
 import { RETRY, committed, optimistic } from './txn';
 import type {
   BuildRequest,
-  SiteResponse,
+  BuildResponse,
   StateResponse,
 } from '../../shared/api';
 import {
   applyPlace,
   applyRemove,
-  applySiteWork,
   type ContributionKind,
-  type SiteWork,
   type TowerState,
 } from '../../shared/rules';
 import { dayStart } from '../../shared/blueprints';
@@ -67,7 +65,7 @@ type Editor = {
 };
 
 /**
- * Unlimited edits to the shared site (site work and building). They are
+ * Unlimited edits to the shared site (placing and removing pieces). They are
  * separate from the daily shift, so only the tower key is watched. `kind` is
  * the feed entry the edit records, used to spot a retry that already committed.
  */
@@ -75,10 +73,10 @@ const editTower = async (
   p: Editor,
   kind: ContributionKind,
   apply: (tower: TowerState) => { state: TowerState } | { error: string }
-): Promise<SiteResponse> => {
+): Promise<BuildResponse> => {
   const tk = towerKey(p.postId, p.dateKey);
   const sk = shiftsKey(p.postId, p.dateKey);
-  return optimistic<SiteResponse>([tk], async (txn) => {
+  return optimistic<BuildResponse>([tk], async (txn) => {
     const [rawTower, rawMine] = await Promise.all([
       redis.get(tk),
       redis.hGet(sk, p.userId),
@@ -123,18 +121,10 @@ const editTower = async (
   });
 };
 
-/** Demolish a city tile next to the site, or pour a pad on a site tile. */
-export const doSiteWork = (
-  p: Editor & { work: SiteWork; x: number; z: number }
-): Promise<SiteResponse> =>
-  editTower(p, p.work, (t) =>
-    applySiteWork(t, p.work, p.x, p.z, p.username, p.now)
-  );
-
 /** Place a piece or take down one of your own. */
 export const doBuild = (
   p: Editor & { request: BuildRequest }
-): Promise<SiteResponse> => {
+): Promise<BuildResponse> => {
   const r = p.request;
   if (r.op === 'place')
     return editTower(p, 'place', (t) =>

@@ -64,7 +64,6 @@ const fromBox = (
 
 /** Everything solid: city buildings, pads, the crane mast and every placed piece. */
 export const buildColliders = (
-  site: readonly string[],
   pads: readonly string[],
   pieces: readonly Piece[],
   crane: [number, number]
@@ -72,11 +71,11 @@ export const buildColliders = (
   const out: Collider[] = [];
   for (let x = -CITY_RADIUS; x <= CITY_RADIUS; x++) {
     for (let z = -CITY_RADIUS; z <= CITY_RADIUS; z++) {
-      const t = tileAt(site, x, z);
+      const t = tileAt(x, z);
       if (t.kind === 'building') {
         const s = TILE - 2.6;
         out.push(fromBox([x * TILE, t.height / 2, z * TILE], [s, t.height, s]));
-      } else if (isLotTile(site, x, z) && isPad(pads, x, z)) {
+      } else if (isLotTile(x, z) && isPad(pads, x, z)) {
         out.push(
           fromBox([x * TILE, PAD_TOP / 2, z * TILE], [TILE, PAD_TOP, TILE])
         );

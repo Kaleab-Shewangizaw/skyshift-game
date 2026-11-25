@@ -26,26 +26,12 @@ import {
 } from '../shared/blueprints';
 import { parseLiveMessage, type LiveMessage } from '../shared/live';
 import { roundEndsAt } from '../shared/challenge';
-import {
-  MAX_SITE_TILES,
-  SITE_REACH,
-  canDemolish,
-  canPrepare,
-  demolishCandidates,
-  groundAt,
-  padTiles,
-  prepareCandidates,
-  siteTiles,
-  tileAt,
-  type Tile,
-} from '../shared/city';
-import type { Contribution, ContributionKind, SiteWork } from '../shared/rules';
+import type { Contribution, ContributionKind } from '../shared/rules';
 import {
   canPlace,
   CELL,
   canRemove,
   liftStops,
-  cellTile,
   describePiece,
   slotKey,
   type PieceKind,
@@ -53,7 +39,6 @@ import {
   type WallMaterial,
 } from '../shared/structure';
 import { PlanCard } from './components/PlanCard';
-import { SitePanel } from './components/SitePanel';
 import { WorkerHud } from './components/WorkerHud';
 import {
   requestRide,
@@ -98,8 +83,6 @@ const makeBackend = (): Backend =>
   LOCAL_DEMO
     ? { kind: 'local', service: createLocalService() }
     : { kind: 'server', service: createServerService() };
-
-type SiteFx = { work: SiteWork; x: number; z: number; key: number };
 
 /** The spot in front of the worker and whether it can be built. */
 type Aim = {
@@ -300,65 +283,7 @@ export const App = () => {
     return () => clearTimeout(t);
   }, [notice]);
 
-  // ---- Site work: demolish neighbors to grow the site, or pour pads ----
-  const [siteMode, setSiteMode] = useState(false);
-  const [tool, setTool] = useState<SiteWork>('demolish');
-  const [picked, setPicked] = useState<{ x: number; z: number } | null>(null);
-  const [fx, setFx] = useState<SiteFx | null>(null);
-  const [siteBusy, setSiteBusy] = useState(false);
-  const [siteError, setSiteError] = useState<string | null>(null);
-  const site = view?.tower.site;
-  const candidates = useMemo(() => {
-    if (!site || !pads) return [];
-    return tool === 'demolish'
-      ? demolishCandidates(site)
-      : prepareCandidates(site, pads);
-  }, [site, pads, tool]);
-  const selectedTile: Tile | null =
-    picked && site ? tileAt(site, picked.x, picked.z) : null;
-
-  const pickTile = (x: number, z: number) => {
-    if (!site || !pads || siteBusy) return;
-    const check =
-      tool === 'demolish'
-        ? canDemolish(site, x, z)
-        : canPrepare(site, pads, x, z);
-    setSiteError(check.ok ? null : check.reason);
-    setPicked(check.ok ? { x, z } : null);
-  };
-
-  const chooseTool = (t: SiteWork) => {
-    setTool(t);
-    setPicked(null);
-    setSiteError(null);
-  };
-
-  const doSiteWork = async () => {
-    if (!picked) return;
-    setSiteBusy(true);
-    setSiteError(null);
-    try {
-      const r = await service.siteWork(tool, picked.x, picked.z);
-      setView(r.view);
-      if (r.ok) setFx({ work: tool, ...picked, key: Date.now() });
-      else setSiteError(r.reason);
-      setPicked(null);
-    } catch (e) {
-      setSiteError(
-        e instanceof Error ? e.message : 'The site crew got stuck. Try again.'
-      );
-    } finally {
-      setSiteBusy(false);
-    }
-  };
-
-  const leaveSiteMode = () => {
-    setSiteMode(false);
-    setPicked(null);
-    setSiteError(null);
-  };
-
-  useKeyboard(!siteMode);
+  useKeyboard(true);
 
   // ---- Live: other players' changes and workers (Reddit only) ----
   const viewRef = useRef(view);
@@ -373,7 +298,7 @@ export const App = () => {
     if (backend.kind !== 'server') return;
     const channel = context.postId;
     if (!channel) return;
-    // Changes we can't apply piece by piece (site work, deliveries...) reload the state.
+    // Changes we can't apply piece by piece reload the state.
     let pending: ReturnType<typeof setTimeout> | null = null;
     const reloadSoon = () => {
       if (pending) return;
@@ -470,11 +395,11 @@ export const App = () => {
   // is in flight or the tab is hidden; a failed refresh keeps the last view.
   useEffect(() => {
     const t = setInterval(() => {
-      if (siteBusy || document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible') return;
       service.load().then(setView, () => {});
     }, REFRESH_MS);
     return () => clearInterval(t);
-  }, [service, siteBusy]);
+  }, [service]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -551,20 +476,12 @@ export const App = () => {
             onAim={onAim}
             plan={plan}
             build={
-              siteMode
-                ? null
-                : aim && {
-                    level: aim.level,
-                    ghost: { spec: aim.spec, state: aim.state },
-                  }
+              aim && {
+                level: aim.level,
+                ghost: { spec: aim.spec, state: aim.state },
+              }
             }
             onCell={onCell}
-            siteMode={siteMode}
-            tool={tool}
-            candidates={candidates}
-            selected={selectedTile}
-            fx={fx}
-            onPickTile={pickTile}
           />
         </Suspense>
       </div>
@@ -601,61 +518,42 @@ export const App = () => {
           </div>
         </header>
 
-        {!siteMode && (
-          <div className="pointer-events-auto flex items-center gap-1.5">
-            <button
-              className="btn3d btn-red px-3 py-1 text-[12px] font-bold"
-              onClick={() => {
-                // Site work edits today's build: hop there first if the worker is away.
-                const away =
-                  !cell ||
-                  Math.max(
-                    Math.abs(cellTile(cell.x)),
-                    Math.abs(cellTile(cell.z))
-                  ) > SITE_REACH;
-                if (away) requestTeleport(0, 3);
-                setSiteMode(true);
-                setSiteError(null);
-              }}
-            >
-              🏗️ Site work
-            </button>
-            <button
-              className="btn3d btn-cream px-2.5 py-1 text-[12px] font-bold"
-              onClick={() => requestTeleport(0, 3)}
-            >
-              📋 Today
-            </button>
-            {LOCAL_DEMO && backend.kind === 'local' && (
-              <>
-                <button
-                  className="btn3d btn-cream ml-auto px-2 py-0.5 text-[11px] font-bold"
-                  title="Dev tool: copy everything built here as blueprint pieces"
-                  onClick={() => {
-                    const text = blueprintJson(tower.pieces);
-                    navigator.clipboard.writeText(text).then(
-                      () =>
-                        setCheer(
-                          `📋 Copied ${tower.pieces.length} pieces as a blueprint`
-                        ),
-                      () => setNotice('Copy failed: clipboard not available.')
-                    );
-                  }}
-                >
-                  📋 copy blueprint
-                </button>
-                <button
-                  className="btn3d btn-cream px-2 py-0.5 text-[11px] font-bold"
-                  onClick={() => setView(backend.service.reset())}
-                >
-                  reset day
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            className="btn3d btn-cream px-2.5 py-1 text-[12px] font-bold"
+            onClick={() => requestTeleport(0, 3)}
+          >
+            📋 Today
+          </button>
+          {LOCAL_DEMO && backend.kind === 'local' && (
+            <>
+              <button
+                className="btn3d btn-cream ml-auto px-2 py-0.5 text-[11px] font-bold"
+                title="Dev tool: copy everything built here as blueprint pieces"
+                onClick={() => {
+                  const text = blueprintJson(tower.pieces);
+                  navigator.clipboard.writeText(text).then(
+                    () =>
+                      setCheer(
+                        `📋 Copied ${tower.pieces.length} pieces as a blueprint`
+                      ),
+                    () => setNotice('Copy failed: clipboard not available.')
+                  );
+                }}
+              >
+                📋 copy blueprint
+              </button>
+              <button
+                className="btn3d btn-cream px-2 py-0.5 text-[11px] font-bold"
+                onClick={() => setView(backend.service.reset())}
+              >
+                reset day
+              </button>
+            </>
+          )}
+        </div>
 
-        {!siteMode && daily && progress && (
+        {daily && progress && (
           <div className="pointer-events-auto">
             <PlanCard blueprint={daily} progress={progress} />
           </div>
@@ -680,45 +578,25 @@ export const App = () => {
           )}
         </div>
 
-        {siteMode ? (
-          <div className="pointer-events-auto">
-            <SitePanel
-              tool={tool}
-              setTool={chooseTool}
-              siteSize={siteTiles(tower.site).length}
-              maxSize={MAX_SITE_TILES}
-              padCount={padTiles(tower.pads).length}
-              candidates={candidates.length}
-              selected={selectedTile}
-              ground={picked ? groundAt(tower.site, picked.x, picked.z) : null}
-              busy={siteBusy}
-              error={siteError}
-              onConfirm={doSiteWork}
-              onCancel={() => setPicked(null)}
-              onDone={leaveSiteMode}
-            />
-          </div>
-        ) : (
-          <div className="pointer-events-auto">
-            <WorkerHud
-              kind={kind}
-              setKind={setKind}
-              material={material}
-              setMaterial={setMaterial}
-              planNote={planNote}
-              planLeft={planLeft}
-              aim={aim}
-              onAct={act}
-              lift={lift}
-              onLift={rideLift}
-              running={running}
-              onRun={(on) => {
-                setRunning(on);
-                setRun(on);
-              }}
-            />
-          </div>
-        )}
+        <div className="pointer-events-auto">
+          <WorkerHud
+            kind={kind}
+            setKind={setKind}
+            material={material}
+            setMaterial={setMaterial}
+            planNote={planNote}
+            planLeft={planLeft}
+            aim={aim}
+            onAct={act}
+            lift={lift}
+            onLift={rideLift}
+            running={running}
+            onRun={(on) => {
+              setRunning(on);
+              setRun(on);
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -747,8 +625,6 @@ const KIND_ICON: Record<ContributionKind, string> = {
   build: '🏗️',
   reinforce: '🔩',
   decorate: '🌸',
-  demolish: '💥',
-  prepare: '🧱',
   place: '🏗️',
   remove: '🗑',
 };

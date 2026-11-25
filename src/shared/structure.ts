@@ -256,7 +256,7 @@ export const touchingCells = (p: PieceSpec): [number, number][] => {
       ];
 };
 
-/** Cells under the crane base and its steel stack (world x 9..18, z -12..-6). */
+/** Cells under the crane base (world x 9..18, z -12..-6). */
 const isCraneCell = (cx: number, cz: number) =>
   cx >= 3 && cx <= 5 && (cz === -4 || cz === -3);
 
@@ -564,7 +564,7 @@ export const canPlace = (
   )
     return {
       ok: false,
-      reason: 'Pour a pad there first (Site work → Make buildable).',
+      reason: 'Build on the concrete pad.',
     };
   const idx = indexOf(pieces);
   if (has(idx, p))

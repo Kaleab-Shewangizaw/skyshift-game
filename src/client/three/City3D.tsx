@@ -4,15 +4,14 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { QUALITY } from './quality';
 import type { Challenge } from '../../shared/challenge';
-import type { Tile } from '../../shared/city';
-import type { SiteWork, TowerState } from '../../shared/rules';
+import type { TowerState } from '../../shared/rules';
 import {
   STOREY,
   type PieceKind,
   type PieceSpec,
   type WallMaterial,
 } from '../../shared/structure';
-import { City, type SiteFx } from './City';
+import { City } from './City';
 import { Crane } from './Crane';
 import { CRANE_POS, PAD_TOP } from './layout';
 import { Player } from './Player';
@@ -32,26 +31,19 @@ export type City3DProps = {
   onAim: (spec: PieceSpec, level: number) => void;
   /** Blueprint pieces still to build, drawn as a see-through plan. */
   plan: readonly PieceSpec[];
-  /** Grid and ghost around the worker (null in site overview). */
+  /** Grid and ghost around the worker. */
   build: BuildView | null;
   onCell: (x: number, z: number, level: number) => void;
-  /** Site work overview: the camera pulls back over the site and taps pick tiles. */
-  siteMode: boolean;
-  tool: SiteWork;
-  candidates: readonly { x: number; z: number }[];
-  selected: Tile | null;
-  fx: SiteFx | null;
-  onPickTile: (x: number, z: number) => void;
 };
 
 const FOV = 50;
 
 export const City3D = (p: City3DProps) => {
   const night = p.challenge.theme.tag === 'night';
-  const { site, pads, pieces } = p.tower;
+  const { pads, pieces } = p.tower;
   const colliders = useMemo(
-    () => buildColliders(site, pads, pieces, CRANE_POS),
-    [site, pads, pieces]
+    () => buildColliders(pads, pieces, CRANE_POS),
+    [pads, pieces]
   );
   // The crane always stands taller than whatever has been built.
   const buildingTop = useMemo(
@@ -92,13 +84,7 @@ export const City3D = (p: City3DProps) => {
         night={night}
         wind={p.challenge.condition.wind}
         ground={p.challenge.theme.ground}
-        site={site}
         pads={pads}
-        tool={p.tool}
-        candidates={p.siteMode ? p.candidates : undefined}
-        selected={p.siteMode ? p.selected : null}
-        fx={p.fx}
-        onPickTile={p.siteMode ? p.onPickTile : undefined}
       />
       <Structure
         pieces={pieces}
@@ -113,7 +99,6 @@ export const City3D = (p: City3DProps) => {
       />
       <Player
         colliders={colliders}
-        overview={p.siteMode}
         onCell={p.onCell}
         kind={p.kind}
         material={p.material}

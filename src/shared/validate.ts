@@ -1,13 +1,12 @@
 import type {
   BuildRequest,
-  SiteRequest,
-  SiteResponse,
+  BuildResponse,
   ShiftRequest,
   ShiftResponse,
   StateResponse,
 } from './api.ts';
 import { isValidDateKey } from './challenge.ts';
-import { inCity, parseTileKey } from './city.ts';
+import { parseTileKey } from './city.ts';
 import {
   DECORATIONS,
   MATERIALS,
@@ -23,7 +22,6 @@ import {
   type Floor,
   type BuildOp,
   type ShiftKind,
-  type SiteWork,
   type TowerState,
 } from './rules.ts';
 import {
@@ -60,11 +58,8 @@ const isShiftKind = (v: unknown): v is ShiftKind =>
 const isBuildOp = (v: unknown): v is BuildOp =>
   v === 'place' || v === 'remove';
 
-const isSiteWork = (v: unknown): v is SiteWork =>
-  v === 'demolish' || v === 'prepare';
-
 const isContributionKind = (v: unknown): v is ContributionKind =>
-  isShiftKind(v) || isSiteWork(v) || isBuildOp(v);
+  isShiftKind(v) || isBuildOp(v);
 
 /** Returns a fresh Action object (unknown extra fields dropped), or null. */
 export const parseAction = (v: unknown): Action | null => {
@@ -224,8 +219,7 @@ export const parseTower = (v: unknown): TowerState | null => {
     'request' in v && v.request !== null ? parseCrewRequest(v.request) : null;
   const chain = 'chain' in v && isCount(v.chain) ? v.chain : 0;
   const spirit = 'spirit' in v && isCount(v.spirit) ? v.spirit : 0;
-  // Site work arrived later too: keep only well-formed, unique tile keys.
-  const site = 'site' in v ? parseTileKeys(v.site) : [];
+  // Keep only well-formed, unique tile keys.
   const pads = 'pads' in v ? parseTileKeys(v.pads) : [];
   const pieces =
     'pieces' in v && Array.isArray(v.pieces)
@@ -238,7 +232,6 @@ export const parseTower = (v: unknown): TowerState | null => {
     request,
     chain,
     spirit,
-    site,
     pads,
     pieces,
   };
@@ -302,23 +295,7 @@ export const parseShiftResponse = (v: unknown): ShiftResponse | null => {
   return null;
 };
 
-export const parseSiteRequest = (v: unknown): SiteRequest | null => {
-  if (
-    !isObject(v) ||
-    !('dateKey' in v) ||
-    !('work' in v) ||
-    !('x' in v) ||
-    !('z' in v)
-  )
-    return null;
-  if (typeof v.dateKey !== 'string' || !isValidDateKey(v.dateKey)) return null;
-  if (!isSiteWork(v.work)) return null;
-  if (typeof v.x !== 'number' || typeof v.z !== 'number' || !inCity(v.x, v.z))
-    return null;
-  return { dateKey: v.dateKey, work: v.work, x: v.x, z: v.z };
-};
-
-export const parseSiteResponse = (v: unknown): SiteResponse | null => {
+export const parseBuildResponse = (v: unknown): BuildResponse | null => {
   if (!isObject(v) || !('ok' in v) || !('state' in v)) return null;
   const state = parseStateResponse(v.state);
   if (!state) return null;

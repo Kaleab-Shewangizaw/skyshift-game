@@ -1,5 +1,4 @@
 import type { Challenge } from './challenge.ts';
-import { canDemolish, canPrepare, describeTile, tileKey } from './city.ts';
 import {
   canPlace,
   canRemove,
@@ -25,13 +24,10 @@ export type Floor = {
 
 export type ShiftKind = 'build' | 'reinforce' | 'decorate';
 
-/** Free, unlimited work on the construction site itself. */
-export type SiteWork = 'demolish' | 'prepare';
-
 /** Freeform building: placing or taking down a piece. */
 export type BuildOp = 'place' | 'remove';
 
-export type ContributionKind = ShiftKind | SiteWork | BuildOp;
+export type ContributionKind = ShiftKind | BuildOp;
 
 export type Contribution = {
   user: string;
@@ -56,9 +52,7 @@ export type TowerState = {
   chain: number;
   /** Shared crew meter. Milestones unlock tower-wide bonuses. */
   spirit: number;
-  /** Tiles demolished to grow the construction site ("x,z" keys, in order). */
-  site: string[];
-  /** Site tiles leveled into buildable foundation pads ("x,z" keys, in order). */
+  /** Site tiles with a buildable foundation pad ("x,z" keys, in order). */
   pads: string[];
   /** Freeform pieces on the build grid, in the order they were placed. */
   pieces: Piece[];
@@ -83,7 +77,6 @@ export const emptyTower = (): TowerState => ({
   request: null,
   chain: 0,
   spirit: 0,
-  site: [],
   pads: [],
   pieces: [],
 });
@@ -449,86 +442,6 @@ export const applyAction = (
   };
   return { state, preview: p };
 };
-
-// ---------- Site work ----------
-
-/**
- * Demolish a city tile next to the site so the site grows onto it.
- * Free and unlimited: it is not a daily shift and does not touch requests,
- * chains or spirit. It does show up in the crew feed.
- */
-export const applyDemolish = (
-  s: TowerState,
-  x: number,
-  z: number,
-  user: string,
-  at: number
-): { state: TowerState; summary: string } | { error: string } => {
-  const check = canDemolish(s.site, x, z);
-  if (!check.ok) return { error: check.reason };
-  const summary = `cleared ${describeTile(check.tile)}`;
-  const entry: Contribution = {
-    user,
-    kind: 'demolish',
-    summary,
-    at,
-    teamwork: false,
-  };
-  return {
-    summary,
-    state: {
-      ...s,
-      site: [...s.site, tileKey(x, z)],
-      recent: [entry, ...s.recent].slice(0, RECENT_LIMIT),
-    },
-  };
-};
-
-/**
- * Level a site tile and pour a foundation pad so it can be built on.
- * Free and unlimited, like demolishing.
- */
-export const applyPrepare = (
-  s: TowerState,
-  x: number,
-  z: number,
-  user: string,
-  at: number
-): { state: TowerState; summary: string } | { error: string } => {
-  const check = canPrepare(s.site, s.pads, x, z);
-  if (!check.ok) return { error: check.reason };
-  const summary =
-    check.ground === 'rubble'
-      ? 'hauled off rubble and poured a pad'
-      : 'leveled the dirt and poured a pad';
-  const entry: Contribution = {
-    user,
-    kind: 'prepare',
-    summary,
-    at,
-    teamwork: false,
-  };
-  return {
-    summary,
-    state: {
-      ...s,
-      pads: [...s.pads, tileKey(x, z)],
-      recent: [entry, ...s.recent].slice(0, RECENT_LIMIT),
-    },
-  };
-};
-
-export const applySiteWork = (
-  s: TowerState,
-  work: SiteWork,
-  x: number,
-  z: number,
-  user: string,
-  at: number
-): { state: TowerState; summary: string } | { error: string } =>
-  work === 'demolish'
-    ? applyDemolish(s, x, z, user, at)
-    : applyPrepare(s, x, z, user, at);
 
 // ---------- Freeform building ----------
 

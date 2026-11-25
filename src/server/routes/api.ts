@@ -2,18 +2,17 @@ import { Hono, type Context } from 'hono';
 import { context, reddit, redis } from '@devvit/web/server';
 import type {
   ApiError,
-  SiteResponse,
+  BuildResponse,
   StateResponse,
 } from '../../shared/api';
 import { utcDateKey } from '../../shared/challenge';
-import { parseBuildRequest, parseSiteRequest } from '../../shared/validate';
+import { parseBuildRequest } from '../../shared/validate';
 import { isSid, parsePresence, type LiveMessage } from '../../shared/live';
 import { announce } from '../core/live';
 import { TowerBusyError } from '../core/txn';
 import {
   CorruptTowerError,
   doBuild,
-  doSiteWork,
   loadState,
 } from '../core/tower';
 
@@ -101,54 +100,6 @@ api.post('/presence', async (c) => {
   return c.json({ ok: true });
 });
 
-api.post('/site', async (c) => {
-  const { postId, userId } = context;
-  if (!postId)
-    return c.json(fail('This only works inside a Skyshift post.'), 400);
-
-  const body: unknown = await c.req.json().catch(() => null);
-  const req = parseSiteRequest(body);
-  if (!req) return c.json(fail("The site crew couldn't find that spot."), 400);
-
-  const dateKey = utcDateKey();
-  const username = userId
-    ? ((await reddit.getCurrentUsername()) ?? null)
-    : null;
-  if (!userId || !username) {
-    const state = await loadState(postId, dateKey, undefined, null);
-    return c.json<SiteResponse>({
-      ok: false,
-      reason: 'Log in to Reddit to work on the site.',
-      state,
-    });
-  }
-  if (req.dateKey !== dateKey) {
-    const state = await loadState(postId, dateKey, userId, username);
-    return c.json<SiteResponse>({
-      ok: false,
-      reason: "A new day started on the site! Here's today's fresh plot.",
-      state,
-    });
-  }
-  return c.json<SiteResponse>(
-    await announced(
-      postId,
-      c,
-      username,
-      doSiteWork({
-        postId,
-        dateKey,
-        userId,
-        username,
-        work: req.work,
-        x: req.x,
-        z: req.z,
-        now: Date.now(),
-      })
-    )
-  );
-});
-
 api.post('/build', async (c) => {
   const { postId, userId } = context;
   if (!postId)
@@ -165,7 +116,7 @@ api.post('/build', async (c) => {
     : null;
   if (!userId || !username) {
     const state = await loadState(postId, dateKey, undefined, null);
-    return c.json<SiteResponse>({
+    return c.json<BuildResponse>({
       ok: false,
       reason: 'Log in to Reddit to work on the site.',
       state,
@@ -173,13 +124,13 @@ api.post('/build', async (c) => {
   }
   if (req.dateKey !== dateKey) {
     const state = await loadState(postId, dateKey, userId, username);
-    return c.json<SiteResponse>({
+    return c.json<BuildResponse>({
       ok: false,
-      reason: "A new day started on the site! Here's today's fresh plot.",
+      reason: "A new day started on the site! Here's today's fresh site.",
       state,
     });
   }
-  return c.json<SiteResponse>(
+  return c.json<BuildResponse>(
     await announced(
       postId,
       c,

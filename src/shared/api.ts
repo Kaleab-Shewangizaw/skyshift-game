@@ -3,7 +3,6 @@ import type {
   Action,
   Contribution,
   ShiftKind,
-  SiteWork,
   TowerState,
 } from './rules.ts';
 
@@ -35,19 +34,8 @@ export type ShiftResponse =
   | { ok: true; state: StateResponse; floorIndex: number }
   | { ok: false; reason: string; state: StateResponse };
 
-/**
- * POST /api/site body. `demolish` clears city tile (x, z) to grow the site;
- * `prepare` levels site tile (x, z) into a buildable pad.
- */
-export type SiteRequest = {
-  dateKey: string;
-  work: SiteWork;
-  x: number;
-  z: number;
-};
-
-/** Site work is unlimited and separate from the daily shift. */
-export type SiteResponse =
+/** Building is unlimited; the answer always carries fresh state. */
+export type BuildResponse =
   | { ok: true; state: StateResponse }
   | { ok: false; reason: string; state: StateResponse };
 
@@ -55,9 +43,6 @@ export type SiteResponse =
 export type BuildRequest =
   | { dateKey: string; op: 'place'; piece: PieceSpec }
   | { dateKey: string; op: 'remove'; slot: string };
-
-/** Same shape as site work: unlimited, with fresh state either way. */
-export type BuildResponse = SiteResponse;
 
 /** Non-2xx responses: malformed request, missing context, server busy. */
 export type ApiError = {
