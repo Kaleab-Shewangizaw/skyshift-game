@@ -1,27 +1,29 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { GAME_NAMES, type GameId } from '../../shared/games';
+import { ensureDailyPost, postUrl } from '../core/posts';
 
 export const menu = new Hono();
 
-menu.post('/post-create', async (c) => {
-  try {
-    const post = await createPost();
+const createToday = (game: GameId) =>
+  menu.post(`/create-${game}`, async (c) => {
+    try {
+      const post = await ensureDailyPost(game);
+      if (!post.postId)
+        return c.json<UiResponse>({
+          showToast: `Today's ${GAME_NAMES[game]} post is being created. Try again in a moment.`,
+        });
+      return c.json<UiResponse>({
+        showToast: post.created
+          ? `Created today's ${GAME_NAMES[game]} post`
+          : `Today's ${GAME_NAMES[game]} post already exists`,
+        navigateTo: postUrl(post.postId),
+      });
+    } catch (error) {
+      console.error(`Error creating ${game} post:`, error);
+      return c.json<UiResponse>({ showToast: 'Failed to create the post' });
+    }
+  });
 
-    return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
-      },
-      200
-    );
-  } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
-  }
-});
+createToday('onespark');
+createToday('tallorder');

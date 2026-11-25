@@ -20,16 +20,31 @@
   "menu": {
     "items": [
       {
-        "label": "Create a Skyshift post",
-        "description": "Start a shared daily tower in this subreddit",
+        "label": "Create today's One Spark post",
+        "description": "Today's One Spark puzzle (skips it if it already exists)",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/post-create"
+        "endpoint": "/internal/menu/create-onespark"
+      },
+      {
+        "label": "Create today's Tall Order post",
+        "description": "Today's Tall Order tower (skips it if it already exists)",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/create-tallorder"
       }
     ]
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-posts": {
+        "endpoint": "/internal/scheduler/daily-posts",
+        "cron": "5 0 * * *"
+      }
+    }
   },
   "scripts": {
     "dev": "vite build --watch",
@@ -40,6 +55,10 @@
   },
   "permissions": {
     "redis": true,
-    "reddit": true
+    "reddit": {
+      "enable": true,
+      "scope": "user",
+      "asUser": ["SUBMIT_COMMENT", "SUBSCRIBE_TO_SUBREDDIT"]
+    }
   }
 }

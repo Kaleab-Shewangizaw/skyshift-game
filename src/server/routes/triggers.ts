@@ -1,29 +1,22 @@
 import { Hono } from 'hono';
-import type { OnAppInstallRequest, TriggerResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import type { TriggerResponse } from '@devvit/web/shared';
+import { GAME_IDS } from '../../shared/games';
+import { ensureDailyPost } from '../core/posts';
 
 export const triggers = new Hono();
 
+/** On install, create today's posts right away instead of waiting for the cron. */
 triggers.post('/on-app-install', async (c) => {
   try {
-    const post = await createPost();
-    const input = await c.req.json<OnAppInstallRequest>();
-
-    return c.json<TriggerResponse>(
-      {
-        status: 'success',
-        message: `Post created in subreddit ${context.subredditName} with id ${post.id} (trigger: ${input.type})`,
-      },
-      200
-    );
+    for (const game of GAME_IDS) await ensureDailyPost(game);
+    return c.json<TriggerResponse>({
+      status: 'success',
+      message: "Created today's posts",
+    });
   } catch (error) {
-    console.error(`Error creating post: ${error}`);
+    console.error('Error creating posts on install:', error);
     return c.json<TriggerResponse>(
-      {
-        status: 'error',
-        message: 'Failed to create post',
-      },
+      { status: 'error', message: 'Failed to create posts' },
       400
     );
   }
