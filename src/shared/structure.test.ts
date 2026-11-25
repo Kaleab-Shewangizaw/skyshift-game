@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  applyDeliver,
-  applyReturn,
   applyPlace,
   applyRemove,
   emptyTower,
@@ -11,13 +9,10 @@ import {
 import {
   buildableCells,
   canPlace,
-  deliveryTarget,
   liftStops,
-  steelOnFloor,
   cellTile,
   slotKey,
   snapToGrid,
-  type Pallet,
   type PieceSpec,
 } from './structure.ts';
 
@@ -146,71 +141,6 @@ const frame = (start: TowerState, levels: number): TowerState => {
   }
   return s;
 };
-
-void test('floors 1 and 2 take steel by hand; higher floors need a crane pallet', () => {
-  let s = frame(withPad(), 2); // two storeys built entirely by hand
-  const col = piece('column', 3, 0, 2);
-  const noSteel = canPlace(s.pieces, s.pads, col, s.pallets);
-  assert.ok(!noSteel.ok && /pallet/.test(noSteel.reason));
-
-  // The crane sets a load of 16 columns down on floor 3 (on the slab of cell 3,0).
-  assert.deepEqual(deliveryTarget(s.pieces, 10, 12, 1), {
-    x: 3,
-    z: 0,
-    level: 2,
-  });
-  assert.equal(deliveryTarget(s.pieces, 10, 5, 1)?.level, 1); // below the top slab
-  assert.equal(deliveryTarget(s.pieces, 30, 12, 1), null); // no slab there
-  const spot = { x: 3, z: 0, level: 2 };
-  const d = applyDeliver(s, { ...spot, load: 'columns' }, 'bo', 2);
-  assert.ok(!('error' in d) && /16 columns up to floor 3/.test(d.summary));
-  s = d.state;
-  assert.equal(steelOnFloor(s.pallets, 'column', 2), 16);
-
-  // Building from the pallet uses it up.
-  for (const [x, z] of [
-    [3, 0],
-    [4, 0],
-    [5, 0],
-    [3, 1],
-  ])
-    s = place(s, piece('column', x ?? 0, z ?? 0, 2));
-  assert.equal(steelOnFloor(s.pallets, 'column', 2), 12);
-
-  // A mixed load tops up the columns and adds a beam pallet beside them.
-  const mixed = applyDeliver(s, { ...spot, load: 'mixed' }, 'bo', 3);
-  assert.ok(
-    !('error' in mixed) && /16 beams and 8 columns/.test(mixed.summary)
-  );
-  s = mixed.state;
-  assert.equal(steelOnFloor(s.pallets, 'column', 2), 20);
-  assert.equal(steelOnFloor(s.pallets, 'beam', 2), 16);
-  assert.equal(s.pallets.length, 2);
-
-  // The slab can't be removed while a pallet sits on it.
-  const r = applyRemove(s, slotKey(piece('slab', 3, 0, 1)), 'ana', 4);
-  assert.ok('error' in r);
-  // Pallets only go on slabs.
-  assert.ok(
-    'error' in applyDeliver(s, { x: 9, z: 9, level: 2, load: 'beams' }, 'bo', 5)
-  );
-});
-
-void test('an empty pallet disappears', () => {
-  let s = frame(withPad(), 2);
-  s = {
-    ...s,
-    pallets: [
-      { kind: 'column', x: 3, z: 0, level: 2, left: 1, by: 'bo', at: 1 },
-    ],
-  };
-  s = place(s, piece('column', 3, 0, 2));
-  assert.equal(s.pallets.length, 0);
-  assert.equal(
-    canPlace(s.pieces, s.pads, piece('column', 4, 0, 2), s.pallets).ok,
-    false
-  );
-});
 
 void test('stairs climb the way you face and need an open stairwell', () => {
   let s = frame(withPad(), 1);
@@ -387,32 +317,11 @@ void test('beams bolt end to end into long lines that rest on a column somewhere
   );
 });
 
-void test('leftover steel can be sent back down', () => {
-  let s = frame(withPad(), 2);
-  const spot = { x: 3, z: 0, level: 2 };
-  const d = applyDeliver(s, { ...spot, load: 'mixed' }, 'bo', 2);
-  assert.ok(!('error' in d));
-  s = d.state;
-  const r = applyReturn(s, { ...spot, kind: 'column' }, 'ana', 3);
-  assert.ok(
-    !('error' in r) && /sent 8 columns back down from floor 3/.test(r.summary)
-  );
-  assert.equal(steelOnFloor(r.state.pallets, 'column', 2), 0);
-  assert.equal(steelOnFloor(r.state.pallets, 'beam', 2), 16); // the beams stay
-  assert.ok(
-    'error' in applyReturn(r.state, { ...spot, kind: 'column' }, 'ana', 4)
-  );
-});
-
 void test('landmark pieces: leaning legs, braces, arches and a spire', () => {
   const pads = ['1,0', '1,1', '2,0', '2,1'];
   const at = (...ps: PieceSpec[]) => ps.map((p) => ({ ...p, by: 'x', at: 1 }));
-  // Floor 3 and up need crane steel: a pallet of columns waits up there.
-  const pallets: Pallet[] = [
-    { kind: 'column', x: 4, z: 3, level: 2, left: 4, by: 'x', at: 1 },
-  ];
   const ok = (pieces: PieceSpec[], p: PieceSpec) => {
-    const r = canPlace(pieces, pads, p, pallets);
+    const r = canPlace(pieces, pads, p);
     assert.ok(r.ok, `${slotKey(p)}: ${r.ok ? '' : r.reason}`);
     return [...pieces, ...at(p)];
   };
@@ -442,18 +351,6 @@ void test('landmark pieces: leaning legs, braces, arches and a spire', () => {
     snapToGrid('lean', 6.2, 5.8, 1, null, 'x-z'),
     piece('lean', 2, 2, 1, 'x-z')
   );
-});
-
-void test('above floor 2, leaning columns use column steel and braces use beams', () => {
-  let s = frame(withPad(), 2);
-  const d = applyDeliver(s, { x: 3, z: 0, level: 2, load: 'mixed' }, 'bo', 2);
-  assert.ok(!('error' in d));
-  s = d.state;
-  s = place(s, piece('lean', 3, 0, 2, 'x+z'));
-  s = place(s, piece('column', 4, 0, 2));
-  assert.equal(steelOnFloor(s.pallets, 'column', 2), 6);
-  s = place(s, piece('brace', 3, 0, 2, 'x'));
-  assert.equal(steelOnFloor(s.pallets, 'beam', 2), 15);
 });
 
 void test('elevators pass through floor slabs and stop at each one', () => {

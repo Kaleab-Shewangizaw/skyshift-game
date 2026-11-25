@@ -6,10 +6,8 @@ import type {
   StateResponse,
 } from '../../shared/api';
 import {
-  applyDeliver,
   applyPlace,
   applyRemove,
-  applyReturn,
   applySiteWork,
   type ContributionKind,
   type SiteWork,
@@ -133,7 +131,7 @@ export const doSiteWork = (
     applySiteWork(t, p.work, p.x, p.z, p.username, p.now)
   );
 
-/** Place a piece, take down one of your own, or set down a crane delivery. */
+/** Place a piece or take down one of your own. */
 export const doBuild = (
   p: Editor & { request: BuildRequest }
 ): Promise<SiteResponse> => {
@@ -141,14 +139,6 @@ export const doBuild = (
   if (r.op === 'place')
     return editTower(p, 'place', (t) =>
       applyPlace(t, r.piece, p.username, p.now)
-    );
-  if (r.op === 'return')
-    return editTower(p, 'return', (t) =>
-      applyReturn(t, r.pallet, p.username, p.now)
-    );
-  if (r.op === 'deliver')
-    return editTower(p, 'deliver', (t) =>
-      applyDeliver(t, r.drop, p.username, p.now)
     );
   return editTower(p, 'remove', (t) =>
     applyRemove(t, r.slot, p.username, p.now)

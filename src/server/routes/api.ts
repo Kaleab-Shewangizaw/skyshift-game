@@ -192,16 +192,13 @@ api.post('/build', async (c) => {
         request: req,
         now: Date.now(),
       }),
-      () =>
-        req.op === 'place' || req.op === 'remove'
-          ? {
-              t: 'piece',
-              sid: sidOf(c),
-              by: username,
-              place: req.op === 'place' ? req.piece : null,
-              remove: req.op === 'remove' ? req.slot : null,
-            }
-          : null
+      () => ({
+        t: 'piece',
+        sid: sidOf(c),
+        by: username,
+        place: req.op === 'place' ? req.piece : null,
+        remove: req.op === 'remove' ? req.slot : null,
+      })
     )
   );
 });

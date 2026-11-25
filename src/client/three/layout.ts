@@ -13,9 +13,6 @@ export const PAD_TOP = 0.35;
 /** Where the tower crane's mast stands (world x, z). */
 export const CRANE_POS: [number, number] = [11, -7.5];
 
-/** The stack of steel beams and columns the crane picks from (world x, z). */
-export const STACK_POS: [number, number] = [16.5, -9];
-
 // Pieces meet with no gaps: walls, beams, slabs and footings fill their whole
 // edge or cell, and a column just wraps around whatever meets at its corner.
 // Where two touching pieces would share a surface, one of them is offset by

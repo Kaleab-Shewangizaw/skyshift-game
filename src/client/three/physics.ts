@@ -67,8 +67,7 @@ export const buildColliders = (
   site: readonly string[],
   pads: readonly string[],
   pieces: readonly Piece[],
-  crane: [number, number],
-  stack: [number, number]
+  crane: [number, number]
 ): Collider[] => {
   const out: Collider[] = [];
   for (let x = -CITY_RADIUS; x <= CITY_RADIUS; x++) {
@@ -86,7 +85,6 @@ export const buildColliders = (
   }
   out.push(fromBox([crane[0], 20, crane[1]], [2.4, 40, 2.4], true));
   out.push(fromBox([crane[0], 0.5, crane[1]], [4, 1, 4]));
-  out.push(fromBox([stack[0], 0.6, stack[1]], [2.8, 1.2, 5.6]));
   for (const p of pieces)
     for (const b of pieceBoxes(p))
       out.push(

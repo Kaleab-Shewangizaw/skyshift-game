@@ -41,19 +41,13 @@ import {
 } from '../shared/city';
 import type { Contribution, ContributionKind, SiteWork } from '../shared/rules';
 import {
-  HAND_LEVELS,
-  canDeliver,
   canPlace,
   CELL,
   canRemove,
   liftStops,
   cellTile,
   describePiece,
-  deliveryTarget,
-  steelOf,
   slotKey,
-  steelOnFloor,
-  type Pallet,
   type PieceKind,
   type PieceSpec,
   type WallMaterial,
@@ -61,7 +55,6 @@ import {
 import { PlanCard } from './components/PlanCard';
 import { SitePanel } from './components/SitePanel';
 import { WorkerHud } from './components/WorkerHud';
-import { CraneHud } from './components/CraneHud';
 import {
   requestRide,
   requestTeleport,
@@ -72,14 +65,6 @@ import { floorHeight } from './three/layout';
 import { applyPieceChange } from './game/livePiece';
 import { activeRemotes, myPosition, updateRemote } from './game/remote';
 import {
-  attachLoad,
-  dropLoad,
-  flyToLastDrop,
-  flyToStack,
-  hasLastDrop,
-  type CraneLoad,
-} from './game/crane';
-import {
   createLocalService,
   createServerService,
   type GameService,
@@ -87,7 +72,6 @@ import {
   type LocalService,
   SESSION_ID,
 } from './game/service';
-import type { CraneAim } from './three/CraneOperator';
 import type { GhostState } from './three/Structure';
 
 const formatLeft = (ms: number) => {
@@ -185,7 +169,6 @@ export const App = () => {
     spec: PieceSpec;
     level: number;
   } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   // The grid cell and floor the worker stands on.
@@ -206,7 +189,6 @@ export const App = () => {
 
   const pieces = view?.tower.pieces;
   const pads = view?.tower.pads;
-  const pallets = view?.tower.pallets;
   const dateKey = view?.dateKey;
   const daily = useMemo(
     () => (dateKey ? dailyBlueprint(dateKey) : null),
@@ -214,19 +196,17 @@ export const App = () => {
   );
 
   const aim = useMemo((): Aim | null => {
-    if (!target || !pieces || !pads || !pallets) return null;
+    if (!target || !pieces || !pads) return null;
     // Today's plan guides the piece: its direction, material, and elevator
     // shafts stacking up from the ground.
     const spec = daily ? fitToPlan(daily, pieces, target.spec) : target.spec;
     const key = slotKey(spec);
     const there = pieces.some((p) => slotKey(p) === key);
     // Aiming at an existing piece offers to take it down; otherwise to place one.
-    const c = there
-      ? canRemove(pieces, key, me, pallets)
-      : canPlace(pieces, pads, spec, pallets);
+    const c = there ? canRemove(pieces, key, me) : canPlace(pieces, pads, spec);
     const state: GhostState = !c.ok ? 'bad' : there ? 'remove' : 'ok';
     return { ...target, spec, state, reason: c.ok ? null : c.reason };
-  }, [target, pieces, pads, pallets, me, daily]);
+  }, [target, pieces, pads, me, daily]);
 
   // ---- Today's community blueprint ----
   const progress = useMemo(
@@ -268,13 +248,6 @@ export const App = () => {
   };
   const [running, setRunning] = useState(false);
 
-  // Steel left on the worker's floor, once floors need crane deliveries.
-  const steel = steelOf(kind);
-  const steelLeft =
-    target && pallets && steel && target.level >= HAND_LEVELS
-      ? steelOnFloor(pallets, steel, target.level)
-      : null;
-
   // Only the answer to the newest tap is applied, so a slow earlier reply
   // can't briefly undo a piece placed after it.
   const actSeq = useRef(0);
@@ -312,88 +285,6 @@ export const App = () => {
       setNotice(
         e instanceof Error ? e.message : 'The crew dropped it. Try again.'
       );
-    }
-  };
-
-  // ---- In the crane: bring pallets of steel up to the floors ----
-  const [inCrane, setInCrane] = useState(false);
-  const [nearCrane, setNearCrane] = useState(false);
-  const [craneAim, setCraneAim] = useState<CraneAim | null>(null);
-  const [craneChoice, setCraneChoice] = useState<CraneLoad>('beams');
-  // Mirrors the crane's load so the HUD re-renders when it changes.
-  const [hookLoad, setHookLoad] = useState<CraneLoad | null>(null);
-
-  // Where the hanging pallet would land: the highest slab under it.
-  const drop = useMemo(() => {
-    if (!hookLoad || !craneAim || !pieces || !pallets) return null;
-    const { x, y, z } = craneAim.hook;
-    const spot = deliveryTarget(pieces, x, y - 2, z);
-    if (!spot)
-      return { spec: null, reason: 'Swing the pallet over a floor slab.' };
-    const spec = { ...spot, load: hookLoad };
-    const c = canDeliver(pieces, pallets, spec);
-    return { spec, reason: c.ok ? null : c.reason };
-  }, [hookLoad, craneAim, pieces, pallets]);
-
-  const pickUp = () => {
-    attachLoad(craneChoice);
-    setHookLoad(craneChoice);
-  };
-  const putBack = () => {
-    dropLoad(false);
-    setHookLoad(null);
-  };
-  const release = async () => {
-    if (!drop?.spec || drop.reason) return;
-    setBusy(true);
-    try {
-      const r = await service.build({ op: 'deliver', drop: drop.spec });
-      setView(r.view);
-      if (r.ok) {
-        dropLoad(true);
-        setHookLoad(null);
-        // Head straight back for the next load.
-        flyToStack();
-      } else setNotice(r.reason);
-    } catch (e) {
-      setNotice(
-        e instanceof Error ? e.message : 'The load slipped. Try again.'
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // ---- Leftover steel: a worker beside a pallet can send it back down ----
-  const nearPallets = useMemo(
-    () =>
-      cell && pallets
-        ? pallets.filter(
-            (q) =>
-              q.level === cell.level &&
-              Math.abs(q.x - cell.x) <= 1 &&
-              Math.abs(q.z - cell.z) <= 1
-          )
-        : [],
-    [cell, pallets]
-  );
-  const sendBack = async (q: Pallet) => {
-    setBusy(true);
-    try {
-      const r = await service.build({
-        op: 'return',
-        pallet: { kind: q.kind, x: q.x, z: q.z, level: q.level },
-      });
-      setView(r.view);
-      if (!r.ok) setNotice(r.reason);
-    } catch (e) {
-      setNotice(
-        e instanceof Error
-          ? e.message
-          : 'The pallet would not budge. Try again.'
-      );
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -579,11 +470,11 @@ export const App = () => {
   // is in flight or the tab is hidden; a failed refresh keeps the last view.
   useEffect(() => {
     const t = setInterval(() => {
-      if (busy || siteBusy || document.visibilityState !== 'visible') return;
+      if (siteBusy || document.visibilityState !== 'visible') return;
       service.load().then(setView, () => {});
     }, REFRESH_MS);
     return () => clearInterval(t);
-  }, [service, busy, siteBusy]);
+  }, [service, siteBusy]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -662,22 +553,11 @@ export const App = () => {
             build={
               siteMode
                 ? null
-                : inCrane
-                  ? {
-                      level: drop?.spec?.level ?? 0,
-                      ghost: null,
-                      drop: drop?.spec
-                        ? { spec: drop.spec, ok: !drop.reason }
-                        : null,
-                    }
-                  : aim && {
-                      level: aim.level,
-                      ghost: { spec: aim.spec, state: aim.state },
-                    }
+                : aim && {
+                    level: aim.level,
+                    ghost: { spec: aim.spec, state: aim.state },
+                  }
             }
-            inCrane={inCrane}
-            onCraneAim={setCraneAim}
-            onNearCrane={setNearCrane}
             onCell={onCell}
             siteMode={siteMode}
             tool={tool}
@@ -820,46 +700,23 @@ export const App = () => {
           </div>
         ) : (
           <div className="pointer-events-auto">
-            {inCrane ? (
-              <CraneHud
-                load={hookLoad}
-                choice={craneChoice}
-                setChoice={setCraneChoice}
-                atStack={craneAim?.atStack ?? false}
-                drop={drop}
-                busy={busy}
-                onPickUp={pickUp}
-                onRelease={release}
-                onPutBack={putBack}
-                onToStack={flyToStack}
-                onToLastDrop={hasLastDrop() ? flyToLastDrop : null}
-                onExit={() => setInCrane(false)}
-              />
-            ) : (
-              <WorkerHud
-                kind={kind}
-                setKind={setKind}
-                material={material}
-                setMaterial={setMaterial}
-                steelLeft={steelLeft}
-                planNote={planNote}
-                planLeft={planLeft}
-                aim={aim}
-                busy={busy}
-                onAct={act}
-                nearCrane={nearCrane}
-                nearPallets={nearPallets}
-                lift={lift}
-                onLift={rideLift}
-                running={running}
-                onRun={(on) => {
-                  setRunning(on);
-                  setRun(on);
-                }}
-                onReturn={sendBack}
-                onEnterCrane={() => setInCrane(true)}
-              />
-            )}
+            <WorkerHud
+              kind={kind}
+              setKind={setKind}
+              material={material}
+              setMaterial={setMaterial}
+              planNote={planNote}
+              planLeft={planLeft}
+              aim={aim}
+              onAct={act}
+              lift={lift}
+              onLift={rideLift}
+              running={running}
+              onRun={(on) => {
+                setRunning(on);
+                setRun(on);
+              }}
+            />
           </div>
         )}
       </div>
@@ -894,8 +751,6 @@ const KIND_ICON: Record<ContributionKind, string> = {
   prepare: '🧱',
   place: '🏗️',
   remove: '🗑',
-  deliver: '🏗️',
-  return: '↩',
 };
 
 /** The latest piece of work on the site, as a speech bubble. */

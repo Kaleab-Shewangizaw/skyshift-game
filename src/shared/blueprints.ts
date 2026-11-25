@@ -178,7 +178,7 @@ export const house = (ax: number, az: number, m: WallMaterial): Blueprint => {
   };
 };
 
-/** 2 × 2 braced steel watchtower, five storeys and a spire. Needs the crane. */
+/** 2 × 2 braced steel watchtower, five storeys and a spire. */
 export const watchtower = (ax: number, az: number): Blueprint => {
   const p = plan(ax, az);
   const LEVELS = 5;
@@ -218,8 +218,7 @@ export const watchtower = (ax: number, az: number): Blueprint => {
   return {
     id: 'watchtower',
     name: 'Braced watchtower',
-    blurb:
-      'Five braced storeys, an elevator and a spire. Above floor 2 the steel comes up by crane.',
+    blurb: 'Five braced storeys, an elevator and a spire.',
     pieces: p.out,
   };
 };

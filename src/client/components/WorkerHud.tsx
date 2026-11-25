@@ -4,7 +4,6 @@ import {
   WALLS,
   WALL_MATERIALS,
   describePiece,
-  type Pallet,
   type PieceKind,
   type PieceSpec,
   type WallMaterial,
@@ -32,8 +31,6 @@ type Props = {
   setKind: (k: PieceKind) => void;
   material: WallMaterial;
   setMaterial: (m: WallMaterial) => void;
-  /** Steel left on this floor (null on floors 1–2, where it's carried by hand). */
-  steelLeft: number | null;
   /** How the aimed spot relates to today's blueprint, if it's part of it. */
   planNote: string | null;
   /** How many of each piece the plan here still needs. */
@@ -45,19 +42,12 @@ type Props = {
     state: GhostState;
     reason: string | null;
   } | null;
-  busy: boolean;
   onAct: () => void;
   /** Standing in an elevator shaft: which way it can go. */
   lift: { up: boolean; down: boolean };
   onLift: (dir: 1 | -1) => void;
   running: boolean;
   onRun: (on: boolean) => void;
-  /** Standing at the crane's foot: offer to climb into the cab. */
-  nearCrane: boolean;
-  onEnterCrane: () => void;
-  /** Pallets right next to the worker, which can be sent back down. */
-  nearPallets: Pallet[];
-  onReturn: (p: Pallet) => void;
 };
 
 /** On-foot controls: piece hotbar, joystick, build and jump buttons. */
@@ -94,12 +84,6 @@ export const WorkerHud = (p: Props) => {
             >
               {' · '}
               {p.planNote}
-            </span>
-          )}
-          {p.steelLeft !== null && (
-            <span className={p.steelLeft > 0 ? '' : 'text-[#a1281b]'}>
-              {' · '}
-              {p.kind === 'beam' ? '➖' : '🏛️'} {p.steelLeft} left here
             </span>
           )}
         </div>
@@ -154,16 +138,6 @@ export const WorkerHud = (p: Props) => {
       <div className="flex items-end justify-between">
         <Joystick />
         <div className="flex flex-col items-end gap-2">
-          {p.nearPallets.map((q) => (
-            <button
-              key={`${q.kind}:${q.x},${q.z}`}
-              className="btn3d btn-cream pop-in px-3 py-1.5 text-[12px] font-bold"
-              disabled={p.busy}
-              onClick={() => p.onReturn(q)}
-            >
-              ↩ Send back {q.left} {q.kind}s
-            </button>
-          ))}
           {(p.lift.up || p.lift.down) && (
             <div className="pop-in flex gap-1.5">
               <button
@@ -183,14 +157,6 @@ export const WorkerHud = (p: Props) => {
                 🛗 ▲
               </button>
             </div>
-          )}
-          {p.nearCrane && (
-            <button
-              className="btn3d btn-blue shine pop-in px-3 py-2 text-[13px] font-bold text-outline-sm"
-              onClick={p.onEnterCrane}
-            >
-              🏗️ Enter crane
-            </button>
           )}
           <div className="flex gap-2">
             <button
@@ -212,10 +178,10 @@ export const WorkerHud = (p: Props) => {
           </div>
           <button
             className={`btn3d shine min-w-[132px] px-4 py-3 text-lg font-bold uppercase text-outline-sm ${a?.state === 'remove' ? 'btn-red' : 'btn-green'}`}
-            disabled={!a || a.state === 'bad' || p.busy}
+            disabled={!a || a.state === 'bad'}
             onClick={p.onAct}
           >
-            {p.busy ? 'Working…' : label}
+            {label}
           </button>
         </div>
       </div>

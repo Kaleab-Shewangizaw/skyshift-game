@@ -28,20 +28,13 @@ import {
 } from './rules.ts';
 import {
   ALL_DIRS,
-  CRANE_LOAD_IDS,
   PIECE_KINDS,
   WALL_MATERIALS,
   isWellFormed,
-  type CraneLoadId,
   type Dir,
-  type DropSpec,
-  type DropSpot,
-  type Pallet,
-  type PalletSpec,
   type Piece,
   type PieceKind,
   type PieceSpec,
-  type SteelKind,
   type WallMaterial,
 } from './structure.ts';
 
@@ -65,7 +58,7 @@ const isShiftKind = (v: unknown): v is ShiftKind =>
   v === 'build' || v === 'reinforce' || v === 'decorate';
 
 const isBuildOp = (v: unknown): v is BuildOp =>
-  v === 'place' || v === 'remove' || v === 'deliver' || v === 'return';
+  v === 'place' || v === 'remove';
 
 const isSiteWork = (v: unknown): v is SiteWork =>
   v === 'demolish' || v === 'prepare';
@@ -150,73 +143,6 @@ const isWallMaterial = (v: unknown): v is WallMaterial =>
 const isDir = (v: unknown): v is Dir =>
   typeof v === 'string' && ALL_DIRS.some((d) => d === v);
 
-const isSteelKind = (v: unknown): v is SteelKind =>
-  v === 'beam' || v === 'column';
-
-const isLoadId = (v: unknown): v is CraneLoadId =>
-  typeof v === 'string' && CRANE_LOAD_IDS.some((id) => id === v);
-
-/** A cell on a floor: whole numbers in range. Shape only; rules check the rest. */
-const parseSpot = (v: unknown): DropSpot | null => {
-  if (!isObject(v) || !('x' in v) || !('z' in v) || !('level' in v))
-    return null;
-  const { x, z, level } = v;
-  if (
-    typeof x !== 'number' ||
-    typeof z !== 'number' ||
-    typeof level !== 'number'
-  )
-    return null;
-  if (![x, z, level].every((n) => Number.isInteger(n) && Math.abs(n) <= 60))
-    return null;
-  return { x, z, level };
-};
-
-/** A crane drop request: which load, and where. */
-export const parseDropSpec = (v: unknown): DropSpec | null => {
-  const spot = parseSpot(v);
-  if (!spot || !isObject(v) || !('load' in v) || !isLoadId(v.load)) return null;
-  return { ...spot, load: v.load };
-};
-
-/** A stored pallet's position and kind. */
-export const parsePalletSpec = (v: unknown): PalletSpec | null => {
-  if (
-    !isObject(v) ||
-    !('kind' in v) ||
-    !('x' in v) ||
-    !('z' in v) ||
-    !('level' in v)
-  )
-    return null;
-  if (!isSteelKind(v.kind)) return null;
-  const { x, z, level } = v;
-  if (
-    typeof x !== 'number' ||
-    typeof z !== 'number' ||
-    typeof level !== 'number'
-  )
-    return null;
-  if (![x, z, level].every((n) => Number.isInteger(n) && Math.abs(n) <= 60))
-    return null;
-  return { kind: v.kind, x, z, level };
-};
-
-const parsePallet = (v: unknown): Pallet | null => {
-  const spec = parsePalletSpec(v);
-  if (!spec || !isObject(v) || !('left' in v) || !('by' in v) || !('at' in v))
-    return null;
-  if (
-    !isCount(v.left) ||
-    v.left < 1 ||
-    typeof v.by !== 'string' ||
-    !isCount(v.at)
-  )
-    return null;
-  return { ...spec, left: v.left, by: v.by, at: v.at };
-};
-
-/** A placement request: kind, position and the fields that kind needs. Extras dropped. */
 export const parsePieceSpec = (v: unknown): PieceSpec | null => {
   if (
     !isObject(v) ||
@@ -305,10 +231,6 @@ export const parseTower = (v: unknown): TowerState | null => {
     'pieces' in v && Array.isArray(v.pieces)
       ? v.pieces.map(parsePiece).filter((p): p is Piece => p !== null)
       : [];
-  const pallets =
-    'pallets' in v && Array.isArray(v.pallets)
-      ? v.pallets.map(parsePallet).filter((p): p is Pallet => p !== null)
-      : [];
   return {
     floors: okFloors,
     recent: okRecent,
@@ -319,7 +241,6 @@ export const parseTower = (v: unknown): TowerState | null => {
     site,
     pads,
     pieces,
-    pallets,
   };
 };
 
@@ -413,14 +334,6 @@ export const parseBuildRequest = (v: unknown): BuildRequest | null => {
   if (v.op === 'place' && 'piece' in v) {
     const piece = parsePieceSpec(v.piece);
     return piece ? { dateKey: v.dateKey, op: 'place', piece } : null;
-  }
-  if (v.op === 'return' && 'pallet' in v) {
-    const pallet = parsePalletSpec(v.pallet);
-    return pallet ? { dateKey: v.dateKey, op: 'return', pallet } : null;
-  }
-  if (v.op === 'deliver' && 'drop' in v) {
-    const drop = parseDropSpec(v.drop);
-    return drop ? { dateKey: v.dateKey, op: 'deliver', drop } : null;
   }
   if (
     v.op === 'remove' &&

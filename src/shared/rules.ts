@@ -3,14 +3,7 @@ import { canDemolish, canPrepare, describeTile, tileKey } from './city.ts';
 import {
   canPlace,
   canRemove,
-  canDeliver,
   describePiece,
-  needsPallet,
-  steelOf,
-  dropParts,
-  type Pallet,
-  type DropSpec,
-  type PalletSpec,
   type Piece,
   type PieceSpec,
 } from './structure.ts';
@@ -35,10 +28,8 @@ export type ShiftKind = 'build' | 'reinforce' | 'decorate';
 /** Free, unlimited work on the construction site itself. */
 export type SiteWork = 'demolish' | 'prepare';
 
-/** Everything that shows up in the crew feed: daily shifts plus site work. */
 /** Freeform building: placing or taking down a piece. */
-/** Freeform building: placing or taking down a piece, or a crane delivery. */
-export type BuildOp = 'place' | 'remove' | 'deliver' | 'return';
+export type BuildOp = 'place' | 'remove';
 
 export type ContributionKind = ShiftKind | SiteWork | BuildOp;
 
@@ -71,8 +62,6 @@ export type TowerState = {
   pads: string[];
   /** Freeform pieces on the build grid, in the order they were placed. */
   pieces: Piece[];
-  /** Steel the crane has set down on upper floors, waiting to be built in. */
-  pallets: Pallet[];
 };
 
 export type Action =
@@ -97,7 +86,6 @@ export const emptyTower = (): TowerState => ({
   site: [],
   pads: [],
   pieces: [],
-  pallets: [],
 });
 
 // ---------- Crew (cooperation) ----------
@@ -563,7 +551,7 @@ export const applyPlace = (
   user: string,
   at: number
 ): Applied => {
-  const check = canPlace(s.pieces, s.pads, spec, s.pallets);
+  const check = canPlace(s.pieces, s.pads, spec);
   if (!check.ok) return { error: check.reason };
   const piece: Piece = { ...spec, by: user, at };
   const summary = `placed ${describePiece(spec)}`;
@@ -571,78 +559,8 @@ export const applyPlace = (
     summary,
     state: logged(
       s,
-      {
-        pieces: [...s.pieces, piece],
-        pallets: needsPallet(spec) ? useSteel(s.pallets, spec) : s.pallets,
-      },
+      { pieces: [...s.pieces, piece] },
       { user, kind: 'place', summary, at, teamwork: false }
-    ),
-  };
-};
-
-/** Take one piece of steel off the first pallet on that floor; empty pallets go away. */
-const useSteel = (pallets: readonly Pallet[], spec: PieceSpec): Pallet[] => {
-  const steel = steelOf(spec.kind);
-  const i = pallets.findIndex(
-    (q) => q.kind === steel && q.level === spec.level && q.left > 0
-  );
-  return pallets
-    .map((q, j) => (j === i ? { ...q, left: q.left - 1 } : q))
-    .filter((q) => q.left > 0);
-};
-
-/** The crane sets a load of steel down on a floor slab; it tops up any pallet already there. */
-export const applyDeliver = (
-  s: TowerState,
-  d: DropSpec,
-  user: string,
-  at: number
-): Applied => {
-  const check = canDeliver(s.pieces, s.pallets, d);
-  if (!check.ok) return { error: check.reason };
-  const { x, z, level } = d;
-  let pallets = s.pallets;
-  const parts = dropParts(d);
-  for (const { kind, n } of parts) {
-    const same = pallets.findIndex(
-      (q) => q.kind === kind && q.x === x && q.z === z && q.level === level
-    );
-    pallets =
-      same >= 0
-        ? pallets.map((q, j) => (j === same ? { ...q, left: q.left + n } : q))
-        : [...pallets, { kind, x, z, level, left: n, by: user, at }];
-  }
-  const what = parts.map(({ kind, n }) => `${n} ${kind}s`).join(' and ');
-  const summary = `craned ${what} up to floor ${level + 1}`;
-  return {
-    summary,
-    state: logged(
-      s,
-      { pallets },
-      { user, kind: 'deliver', summary, at, teamwork: false }
-    ),
-  };
-};
-
-/** Send a pallet's leftover steel back down to the stack; anyone on site can. */
-export const applyReturn = (
-  s: TowerState,
-  q: PalletSpec,
-  user: string,
-  at: number
-): Applied => {
-  const pallet = s.pallets.find(
-    (p) =>
-      p.kind === q.kind && p.x === q.x && p.z === q.z && p.level === q.level
-  );
-  if (!pallet) return { error: 'That pallet is already gone.' };
-  const summary = `sent ${pallet.left} ${pallet.kind}s back down from floor ${pallet.level + 1}`;
-  return {
-    summary,
-    state: logged(
-      s,
-      { pallets: s.pallets.filter((p) => p !== pallet) },
-      { user, kind: 'return', summary, at, teamwork: false }
     ),
   };
 };
@@ -654,7 +572,7 @@ export const applyRemove = (
   user: string,
   at: number
 ): Applied => {
-  const check = canRemove(s.pieces, slot, user, s.pallets);
+  const check = canRemove(s.pieces, slot, user);
   if (!check.ok) return { error: check.reason };
   const summary = `took down ${describePiece(check.piece)}`;
   return {

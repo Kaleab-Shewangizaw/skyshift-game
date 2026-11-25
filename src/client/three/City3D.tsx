@@ -14,8 +14,7 @@ import {
 } from '../../shared/structure';
 import { City, type SiteFx } from './City';
 import { Crane } from './Crane';
-import { CraneOperator, type CraneAim } from './CraneOperator';
-import { CRANE_POS, PAD_TOP, STACK_POS } from './layout';
+import { CRANE_POS, PAD_TOP } from './layout';
 import { Player } from './Player';
 import { RemoteWorkers } from './RemoteWorkers';
 import { buildColliders } from './physics';
@@ -33,12 +32,8 @@ export type City3DProps = {
   onAim: (spec: PieceSpec, level: number) => void;
   /** Blueprint pieces still to build, drawn as a see-through plan. */
   plan: readonly PieceSpec[];
-  /** Grid and ghost around the worker or under the hook (null in site overview). */
+  /** Grid and ghost around the worker (null in site overview). */
   build: BuildView | null;
-  /** The worker is up in the crane cab. */
-  inCrane: boolean;
-  onCraneAim: (aim: CraneAim) => void;
-  onNearCrane: (near: boolean) => void;
   onCell: (x: number, z: number, level: number) => void;
   /** Site work overview: the camera pulls back over the site and taps pick tiles. */
   siteMode: boolean;
@@ -55,7 +50,7 @@ export const City3D = (p: City3DProps) => {
   const night = p.challenge.theme.tag === 'night';
   const { site, pads, pieces } = p.tower;
   const colliders = useMemo(
-    () => buildColliders(site, pads, pieces, CRANE_POS, STACK_POS),
+    () => buildColliders(site, pads, pieces, CRANE_POS),
     [site, pads, pieces]
   );
   // The crane always stands taller than whatever has been built.
@@ -108,7 +103,6 @@ export const City3D = (p: City3DProps) => {
       <Structure
         pieces={pieces}
         pads={pads}
-        pallets={p.tower.pallets}
         plan={p.plan}
         build={p.build}
       />
@@ -116,22 +110,15 @@ export const City3D = (p: City3DProps) => {
         x={CRANE_POS[0]}
         z={CRANE_POS[1]}
         buildingTop={buildingTop}
-        operated={p.inCrane}
       />
       <Player
         colliders={colliders}
-        drive={!p.inCrane}
         overview={p.siteMode}
-        visible={!p.inCrane}
-        onNearCrane={p.onNearCrane}
         onCell={p.onCell}
         kind={p.kind}
         material={p.material}
         onAim={p.onAim}
       />
-      {p.inCrane && !p.siteMode && (
-        <CraneOperator buildingTop={buildingTop} onAim={p.onCraneAim} />
-      )}
       <RemoteWorkers />
       <ViewOffset insetTop={p.insetTop} insetBottom={p.insetBottom} />
     </Canvas>

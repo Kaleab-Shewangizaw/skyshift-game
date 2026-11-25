@@ -15,35 +15,13 @@ import {
   type Blueprint,
 } from './blueprints.ts';
 import { applyPlace, emptyTower, type TowerState } from './rules.ts';
-import {
-  HAND_LEVELS,
-  MAX_LEVEL,
-  type Pallet,
-  type Piece,
-} from './structure.ts';
-
-const STEEL: Pallet['kind'][] = ['beam', 'column'];
-
-/** Plenty of crane steel on every upper floor, as if the crane kept up. */
-const steelEverywhere = (): Pallet[] =>
-  Array.from({ length: MAX_LEVEL + 1 - HAND_LEVELS }, (_, i) =>
-    STEEL.map((kind): Pallet => ({
-      kind,
-      x: 0,
-      z: 0,
-      level: i + HAND_LEVELS,
-      left: 999,
-      by: 'crane',
-      at: 1,
-    }))
-  ).flat();
+import type { Piece } from './structure.ts';
 
 /** Build a blueprint piece by piece, in its own order, through the real rules. */
 const buildAll = (bp: Blueprint): TowerState => {
   let s: TowerState = {
     ...emptyTower(),
     pads: blueprintTiles(bp),
-    pallets: steelEverywhere(),
   };
   bp.pieces.forEach((p, i) => {
     const r = applyPlace(s, p, 'ana', i);

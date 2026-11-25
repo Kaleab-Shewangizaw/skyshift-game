@@ -12,10 +12,6 @@ import { isPad, padTiles } from './city.ts';
 // (beam, wall). `level` is the storey: 0 is the ground floor. A column, wall
 // or flight of stairs on level L fills that storey; a beam or slab on level L
 // sits at its top (the floor of L+1).
-//
-// Steel: workers carry beams and columns by hand on the first HAND_LEVELS
-// floors. Higher up, the crane delivers pallets of steel onto a floor slab and
-// each beam or column built on that floor uses one from a pallet there.
 
 export const CELL = 3;
 /** Storey height (m): walls and columns are this tall. */
@@ -547,137 +543,12 @@ const reachesSupport = (
   return false;
 };
 
-// ---------- Steel pallets ----------
-
-export type SteelKind = 'beam' | 'column';
-
-/** Floors 1 and 2 (levels 0 and 1): steel is carried up by hand. */
-export const HAND_LEVELS = 2;
-
-/** What the crane can bring up in one trip. */
-export type CraneLoadId = 'beams' | 'columns' | 'mixed';
-
-export const CRANE_LOADS: Record<
-  CraneLoadId,
-  { beam: number; column: number }
-> = {
-  beams: { beam: 24, column: 0 },
-  columns: { beam: 0, column: 16 },
-  mixed: { beam: 16, column: 8 },
-};
-
-export const CRANE_LOAD_IDS: CraneLoadId[] = ['beams', 'columns', 'mixed'];
-
-/** Most steel one pallet can hold. */
-const PALLET_MAX = 80;
-export const MAX_PALLETS = 40;
-
-/** A spot on an upper floor: the slab of cell (x, z) that floors `level`. */
-export type DropSpot = { x: number; z: number; level: number };
-
-/** What a crane drop asks for: a load, set down at a spot. */
-export type DropSpec = DropSpot & { load: CraneLoadId };
-
-/** A stack of one kind of steel on a floor. A mixed drop makes two, side by side. */
-export type PalletSpec = DropSpot & { kind: SteelKind };
-
-export type Pallet = PalletSpec & { left: number; by: string; at: number };
-
-/** Which pallet steel a piece is cut from: columns and leaning columns use columns; beams, braces and arches use beams. */
-export const steelOf = (k: PieceKind): SteelKind | null =>
-  k === 'column' || k === 'lean'
-    ? 'column'
-    : k === 'beam' || k === 'brace' || k === 'arch'
-      ? 'beam'
-      : null;
-
-/** Steel pieces above floor 2 come off a pallet on their own floor. */
-export const needsPallet = (p: PieceSpec): boolean =>
-  steelOf(p.kind) !== null && p.level >= HAND_LEVELS;
-
-/** Steel of `kind` waiting on floor `level`. */
-export const steelOnFloor = (
-  pallets: readonly Pallet[],
-  kind: SteelKind,
-  level: number
-): number =>
-  pallets
-    .filter((q) => q.kind === kind && q.level === level)
-    .reduce((n, q) => n + q.left, 0);
-
-/** Where a load hanging at world (wx, wy, wz) would land: the highest slab below it. */
-export const deliveryTarget = (
-  pieces: readonly PieceSpec[],
-  wx: number,
-  wy: number,
-  wz: number
-): DropSpot | null => {
-  const x = Math.floor(wx / CELL);
-  const z = Math.floor(wz / CELL);
-  let best = -1;
-  for (const p of pieces)
-    if (
-      p.kind === 'slab' &&
-      p.x === x &&
-      p.z === z &&
-      (p.level + 1) * STOREY < wy &&
-      p.level > best
-    )
-      best = p.level;
-  return best < 0 ? null : { x, z, level: best + 1 };
-};
-
-const STEEL_KINDS: SteelKind[] = ['beam', 'column'];
-
-/** The pallets a drop adds to (or creates): one per kind of steel in the load. */
-export const dropParts = (d: DropSpec): { kind: SteelKind; n: number }[] =>
-  STEEL_KINDS.map((kind) => ({ kind, n: CRANE_LOADS[d.load][kind] })).filter(
-    (part) => part.n > 0
-  );
-
-const palletAt = (pallets: readonly Pallet[], kind: SteelKind, d: DropSpot) =>
-  pallets.find(
-    (q) => q.kind === kind && q.x === d.x && q.z === d.z && q.level === d.level
-  );
-
-export const canDeliver = (
-  pieces: readonly PieceSpec[],
-  pallets: readonly Pallet[],
-  d: DropSpec
-): PlaceCheck => {
-  if (!isWhole(d.x) || !isWhole(d.z) || !Number.isInteger(d.level))
-    return { ok: false, reason: "The load can't go there." };
-  if (d.level < 1 || d.level > MAX_LEVEL)
-    return { ok: false, reason: 'Set the pallet down on a floor slab.' };
-  if (!has(indexOf(pieces), spec('slab', d.x, d.z, d.level - 1)))
-    return { ok: false, reason: 'Set the pallet down on a floor slab.' };
-  const parts = dropParts(d);
-  if (
-    parts.some(
-      ({ kind, n }) => (palletAt(pallets, kind, d)?.left ?? 0) + n > PALLET_MAX
-    )
-  )
-    return {
-      ok: false,
-      reason: 'That pallet is already full. Use it up first.',
-    };
-  const fresh = parts.filter(({ kind }) => !palletAt(pallets, kind, d)).length;
-  if (pallets.length + fresh > MAX_PALLETS)
-    return {
-      ok: false,
-      reason: 'Too many pallets on site. Use some up first.',
-    };
-  return { ok: true };
-};
-
 export type PlaceCheck = { ok: true } | { ok: false; reason: string };
 
 export const canPlace = (
   pieces: readonly PieceSpec[],
   pads: readonly string[],
-  p: PieceSpec,
-  /** Crane-delivered steel; pass null where steel is carried by hand at any height (plots). */
-  pallets: readonly Pallet[] | null = []
+  p: PieceSpec
 ): PlaceCheck => {
   if (!isWellFormed(p))
     return { ok: false, reason: "That piece doesn't fit there." };
@@ -712,17 +583,6 @@ export const canPlace = (
     return { ok: false, reason: "Keep it open: that's the stairwell." };
   const problem = supportProblem(idx, p);
   if (problem) return { ok: false, reason: problem };
-  const steel = steelOf(p.kind);
-  if (
-    steel &&
-    pallets &&
-    needsPallet(p) &&
-    steelOnFloor(pallets, steel, p.level) < 1
-  )
-    return {
-      ok: false,
-      reason: `No ${steel}s on floor ${p.level + 1}. Bring a pallet up with the crane.`,
-    };
   return { ok: true };
 };
 
@@ -733,8 +593,7 @@ export type RemoveCheck =
 export const canRemove = (
   pieces: readonly Piece[],
   slot: string,
-  user: string,
-  pallets: readonly Pallet[] = []
+  user: string
 ): RemoveCheck => {
   const piece = pieces.find((p) => slotKey(p) === slot);
   if (!piece) return { ok: false, reason: 'That piece is already gone.' };
@@ -742,16 +601,6 @@ export const canRemove = (
     return {
       ok: false,
       reason: `That's u/${piece.by}'s piece. You can only take down your own.`,
-    };
-  if (
-    piece.kind === 'slab' &&
-    pallets.some(
-      (q) => q.x === piece.x && q.z === piece.z && q.level === piece.level + 1
-    )
-  )
-    return {
-      ok: false,
-      reason: 'A pallet of steel sits on it. Use it up first.',
     };
   const rest = pieces.filter((p) => p !== piece);
   const idx = indexOf(rest);

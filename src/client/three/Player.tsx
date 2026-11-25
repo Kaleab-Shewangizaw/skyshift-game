@@ -14,23 +14,17 @@ import {
 } from '../../shared/structure';
 import { controls, takeJump, takeRide, takeTeleport } from '../game/controls';
 import { setMyPosition } from '../game/remote';
-import { CRANE_POS, PAD_TOP } from './layout';
+import { PAD_TOP } from './layout';
 import { step, storeyOf, type Body, type Collider } from './physics';
 
 type Props = {
   colliders: readonly Collider[];
-  /** False while another view (the crane cab) has the camera. */
-  drive: boolean;
   /** Site work: pull the camera up and back around the worker to see the tiles. */
   overview: boolean;
   kind: PieceKind;
   material: WallMaterial;
   /** Called when the spot in front of the worker changes. */
   onAim: (spec: PieceSpec, level: number) => void;
-  /** Hidden while the worker sits in the crane cab. */
-  visible: boolean;
-  /** Called when the worker walks up to, or away from, the crane. */
-  onNearCrane: (near: boolean) => void;
   /** Called when the worker steps into another grid cell or floor. */
   onCell: (x: number, z: number, level: number) => void;
 };
@@ -48,13 +42,10 @@ const LIFT_SPEED = 2.4;
  */
 export const Player = ({
   colliders,
-  drive,
   overview,
   kind,
   material,
   onAim,
-  visible,
-  onNearCrane,
   onCell,
 }: Props) => {
   const camera = useThree((s) => s.camera);
@@ -78,7 +69,6 @@ export const Player = ({
   const walkPhase = useRef(0);
   const stride = useRef(0);
   const lastAim = useRef('');
-  const nearCrane = useRef(false);
   const lastCell = useRef('');
   /** An elevator ride in progress. */
   const riding = useRef<{ x: number; y: number; z: number } | null>(null);
@@ -104,7 +94,6 @@ export const Player = ({
   }, [overview, camera]);
 
   useEffect(() => {
-    if (!drive) return;
     const b = body.current;
     const c = new OrbitControls(camera, gl.domElement);
     c.enableDamping = true;
@@ -135,14 +124,14 @@ export const Player = ({
       c.dispose();
       orbit.current = null;
     };
-  }, [drive, camera, gl]);
+  }, [camera, gl]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 1 / 20);
     const b = body.current;
     const c = orbit.current;
 
-    if (drive && c) {
+    if (c) {
       // Stick "up" walks away from the camera.
       let fx = c.target.x - camera.position.x;
       let fz = c.target.z - camera.position.z;
@@ -243,14 +232,7 @@ export const Player = ({
     }
 
     // Shared with the presence reporter (other players see this worker).
-    setMyPosition({ x: b.x, y: b.y, z: b.z, h: b.heading, crane: !visible });
-
-    const near =
-      Math.hypot(b.x - CRANE_POS[0], b.z - CRANE_POS[1]) < 4.5 && b.y < 2;
-    if (near !== nearCrane.current) {
-      nearCrane.current = near;
-      onNearCrane(near);
-    }
+    setMyPosition({ x: b.x, y: b.y, z: b.z, h: b.heading, crane: false });
 
     // The build spot in front of the worker, on the floor they stand on.
     const level = storeyOf(b.y);
@@ -271,7 +253,7 @@ export const Player = ({
   });
 
   return (
-    <group ref={group} visible={visible}>
+    <group ref={group}>
       <WorkerModel
         legL={legL}
         legR={legR}

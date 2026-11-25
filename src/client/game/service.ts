@@ -12,15 +12,13 @@ import {
 } from '../../shared/challenge';
 import { dayStart } from '../../shared/blueprints';
 import {
-  applyDeliver,
   applyPlace,
   applyRemove,
-  applyReturn,
   applySiteWork,
   type SiteWork,
   type TowerState,
 } from '../../shared/rules';
-import type { DropSpec, PalletSpec, PieceSpec } from '../../shared/structure';
+import type { PieceSpec } from '../../shared/structure';
 import {
   parseSiteResponse,
   parseStateResponse,
@@ -40,8 +38,6 @@ export type SiteResult =
 
 export type BuildOp =
   | { op: 'place'; piece: PieceSpec }
-  | { op: 'deliver'; drop: DropSpec }
-  | { op: 'return'; pallet: PalletSpec }
   | { op: 'remove'; slot: string };
 
 /**
@@ -220,11 +216,7 @@ export const createLocalService = (username = 'you') => {
       return apply(
         op.op === 'place'
           ? applyPlace(tower, op.piece, username, at)
-          : op.op === 'deliver'
-          ? applyDeliver(tower, op.drop, username, at)
-          : op.op === 'return'
-            ? applyReturn(tower, op.pallet, username, at)
-            : applyRemove(tower, op.slot, username, at)
+          : applyRemove(tower, op.slot, username, at)
       );
     },
     reset() {

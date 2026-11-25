@@ -7,8 +7,6 @@ import {
   STOREY,
   buildableCells,
   slotKey,
-  type Pallet,
-  type DropSpot,
   type Piece,
   type PieceSpec,
 } from '../../shared/structure';
@@ -297,8 +295,6 @@ export type BuildView = {
   /** The storey the worker stands on: the grid is drawn on its floor. */
   level: number;
   ghost: { spec: PieceSpec; state: GhostState } | null;
-  /** Where the crane's load would be set down. */
-  drop?: { spec: DropSpot; ok: boolean } | null;
 };
 
 type Props = {
@@ -306,11 +302,10 @@ type Props = {
   /** Blueprint pieces nobody has built yet, shown as a see-through plan. */
   plan: readonly PieceSpec[];
   pads: readonly string[];
-  pallets: readonly Pallet[];
   build: BuildView | null;
 };
 
-export const Structure = ({ pieces, plan, pads, pallets, build }: Props) => {
+export const Structure = ({ pieces, plan, pads, build }: Props) => {
   const groups = useMemo(() => {
     const byLook = new Map<string, Piece[]>();
     for (const p of pieces) {
@@ -331,17 +326,11 @@ export const Structure = ({ pieces, plan, pads, pallets, build }: Props) => {
       <StairGuards pieces={pieces} />
       <LiftSigns pieces={pieces} />
       <PlanGhosts plan={plan} />
-      {pallets.map((q) => (
-        <PalletStack key={`${q.kind}:${q.x},${q.z},${q.level}`} pallet={q} />
-      ))}
       {build && (
         <>
           <LevelGrid pads={pads} level={build.level} />
           {build.ghost && (
             <Ghost spec={build.ghost.spec} state={build.ghost.state} />
-          )}
-          {build.drop && (
-            <DropGhost spec={build.drop.spec} ok={build.drop.ok} />
           )}
         </>
       )}
@@ -446,70 +435,6 @@ const Ghost = ({ spec, state }: { spec: PieceSpec; state: GhostState }) => {
       <meshBasicMaterial
         ref={mat}
         color={GHOST_COLOR[state]}
-        transparent
-        opacity={0.5}
-        depthWrite={false}
-      />
-    </mesh>
-  );
-};
-
-/** World position of the middle of a pallet's deck on its floor slab. */
-const palletBase = (q: DropSpot): [number, number, number] => [
-  q.x * CELL + CELL / 2,
-  PAD_TOP + q.level * STOREY + 0.25,
-  q.z * CELL + CELL / 2,
-];
-
-/** A timber pallet with the remaining beams or columns stacked on it. */
-const PalletStack = ({ pallet }: { pallet: Pallet }) => {
-  const [x, y, cz] = palletBase(pallet);
-  const beam = pallet.kind === 'beam';
-  // Beams on one half of the cell, columns on the other, so both fit.
-  const z = cz + (beam ? -0.75 : 0.75);
-  // Stack up to four rows; a big pallet just looks full.
-  const shown = Math.min(pallet.left, 12);
-  return (
-    <group position={[x, y, z]}>
-      <mesh position={[0, 0.08, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.2, 0.16, 1.4]} />
-        <meshStandardMaterial color="#a8794f" roughness={0.9} />
-      </mesh>
-      {Array.from({ length: shown }, (_, i) => {
-        const row = Math.floor(i / 3);
-        const col = (i % 3) - 1;
-        return (
-          <mesh
-            key={i}
-            position={[0, 0.32 + row * (beam ? 0.4 : 0.46), col * 0.45]}
-            castShadow
-          >
-            <boxGeometry args={beam ? [2.1, 0.38, 0.32] : [2.1, 0.44, 0.44]} />
-            <meshStandardMaterial
-              color={beam ? '#e0a33a' : '#5f7d95'}
-              metalness={0.4}
-            />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-};
-
-/** Pulsing outline of where the crane would set its pallet down. */
-const DropGhost = ({ spec, ok }: { spec: DropSpot; ok: boolean }) => {
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame(({ clock }) => {
-    if (mat.current)
-      mat.current.opacity = 0.4 + Math.sin(clock.elapsedTime * 6) * 0.15;
-  });
-  const [x, y, z] = palletBase(spec);
-  return (
-    <mesh position={[x, y + 0.6, z]} renderOrder={2}>
-      <boxGeometry args={[2.6, 1.2, 1.8]} />
-      <meshBasicMaterial
-        ref={mat}
-        color={ok ? '#3dff7a' : '#ff3b30'}
         transparent
         opacity={0.5}
         depthWrite={false}
