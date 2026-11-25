@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 import { context, reddit } from '@devvit/web/server';
-import type { ApiError, BuildResponse, StateResponse } from '../../shared/api';
+import type { ApiError, StateResponse, TestResponse } from '../../shared/api';
 import { utcDateKey } from '../../shared/challenge';
-import { parseBuildRequest } from '../../shared/validate';
-import { TowerBusyError } from '../core/txn';
-import { CorruptTowerError, doBuild, loadState } from '../core/tower';
+import { parseTestRequest } from '../../shared/validate';
+import { readAttempt, runOfficialTest } from '../core/attempts';
 
 export const api = new Hono();
 
@@ -12,20 +11,6 @@ const fail = (message: string): ApiError => ({ status: 'error', message });
 
 api.onError((error, c) => {
   console.error(`API error on ${c.req.method} ${c.req.path}:`, error);
-  if (error instanceof TowerBusyError) {
-    return c.json(
-      fail(
-        'The site is really busy right now. Give it a second and try again.'
-      ),
-      503
-    );
-  }
-  if (error instanceof CorruptTowerError) {
-    return c.json(
-      fail("Today's blueprints got smudged. The crew has been notified."),
-      500
-    );
-  }
   return c.json(
     fail('Something went wrong on the site. Please try again.'),
     500
@@ -33,54 +18,46 @@ api.onError((error, c) => {
 });
 
 api.get('/state', async (c) => {
-  const { postId, userId } = context;
-  if (!postId)
+  const { postId, userId, subredditName } = context;
+  if (!postId || !subredditName)
     return c.json(fail('This only works inside a Skyshift post.'), 400);
-
   const dateKey = utcDateKey();
   const username = userId
     ? ((await reddit.getCurrentUsername()) ?? null)
     : null;
-  return c.json<StateResponse>(await loadState(postId, dateKey, username));
+  const attempt = userId
+    ? await readAttempt(subredditName, dateKey, userId)
+    : null;
+  return c.json<StateResponse>({ dateKey, username, attempt });
 });
 
-api.post('/build', async (c) => {
-  const { postId, userId } = context;
-  if (!postId)
+api.post('/test', async (c) => {
+  const { postId, userId, subredditName } = context;
+  if (!postId || !subredditName)
     return c.json(fail('This only works inside a Skyshift post.'), 400);
-
   const body: unknown = await c.req.json().catch(() => null);
-  const req = parseBuildRequest(body);
-  if (!req)
-    return c.json(fail("The foreman couldn't read that blueprint."), 400);
-
+  const req = parseTestRequest(body);
+  if (!req) return c.json(fail("The inspector couldn't read that tower."), 400);
+  if (!userId)
+    return c.json<TestResponse>({
+      ok: false,
+      reason: 'Log in to Reddit to run the official test.',
+      attempt: null,
+    });
   const dateKey = utcDateKey();
-  const username = userId
-    ? ((await reddit.getCurrentUsername()) ?? null)
-    : null;
-  if (!userId || !username) {
-    const state = await loadState(postId, dateKey, null);
-    return c.json<BuildResponse>({
+  if (req.dateKey !== dateKey)
+    return c.json<TestResponse>({
       ok: false,
-      reason: 'Log in to Reddit to work on the site.',
-      state,
+      reason:
+        'A new quake is on its way: today’s lot just opened. Reload to start fresh.',
+      attempt: null,
     });
-  }
-  if (req.dateKey !== dateKey) {
-    const state = await loadState(postId, dateKey, username);
-    return c.json<BuildResponse>({
-      ok: false,
-      reason: "A new day started on the site! Here's today's fresh site.",
-      state,
-    });
-  }
-  return c.json<BuildResponse>(
-    await doBuild({
-      postId,
+  return c.json<TestResponse>(
+    await runOfficialTest({
+      sub: subredditName,
       dateKey,
       userId,
-      username,
-      request: req,
+      layout: req.layout,
       now: Date.now(),
     })
   );

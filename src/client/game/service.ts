@@ -1,43 +1,29 @@
-import type { ApiError, BuildRequest, StateResponse } from '../../shared/api';
+import type {
+  ApiError,
+  Attempt,
+  StateResponse,
+  TestRequest,
+  TestResponse,
+} from '../../shared/api';
 import { utcDateKey } from '../../shared/challenge';
-import { dayStart } from '../../shared/blueprints';
-import { applyPlace, applyRemove, type TowerState } from '../../shared/rules';
-import type { PieceSpec } from '../../shared/structure';
+import { dailyConfig } from '../../shared/daily';
+import { layoutProblem, simulate, type SimPiece } from '../../shared/sim';
 import {
-  parseBuildResponse,
+  parseAttemptJson,
+  parseLayout,
   parseStateResponse,
-  parseTower,
+  parseTestResponse,
 } from '../../shared/validate';
 
-export type GameView = {
-  dateKey: string;
-  tower: TowerState;
-  /** null when logged out. */
-  username: string | null;
-};
-
-export type BuildResult =
-  { ok: true; view: GameView } | { ok: false; reason: string; view: GameView };
-
-export type BuildOp =
-  { op: 'place'; piece: PieceSpec } | { op: 'remove'; slot: string };
-
 export type GameService = {
-  load(): Promise<GameView>;
-  /** Place a piece, or take down one of your own by its slot. Unlimited. */
-  build(op: BuildOp): Promise<BuildResult>;
+  load(): Promise<StateResponse>;
+  /** Today's official quake test. The server reruns the sim; one per day. */
+  test(dateKey: string, layout: readonly SimPiece[]): Promise<TestResponse>;
 };
 
 // ---------------------------------------------------------------------------
-// Server-backed service: the real game. The server owns the day, the user and
-// the site; the client only sends what it wants to do.
+// Server-backed service: the real game.
 // ---------------------------------------------------------------------------
-
-const toView = (s: StateResponse): GameView => ({
-  dateKey: s.dateKey,
-  tower: s.tower,
-  username: s.username,
-});
 
 const isApiError = (v: unknown): v is ApiError =>
   typeof v === 'object' &&
@@ -61,109 +47,113 @@ const request = async <T>(
     );
   }
   const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
+  if (!res.ok)
     throw new Error(
       isApiError(body) && typeof body.message === 'string'
         ? body.message
         : `The site said no (${res.status}).`
     );
-  }
   const parsed = parse(body);
   if (!parsed)
     throw new Error('The site sent back something unexpected. Try reloading.');
   return parsed;
 };
 
-const post = (path: string, body: unknown) =>
-  request(path, parseBuildResponse, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-export const createServerService = (): GameService => {
-  // The day the player is looking at, so the server can tell them if it rolled over.
-  let dateKey = utcDateKey();
-  const result = (r: Awaited<ReturnType<typeof post>>): BuildResult => {
-    dateKey = r.state.dateKey;
-    return r.ok
-      ? { ok: true, view: toView(r.state) }
-      : { ok: false, reason: r.reason, view: toView(r.state) };
-  };
-  return {
-    async load() {
-      const s = await request('/api/state', parseStateResponse);
-      dateKey = s.dateKey;
-      return toView(s);
-    },
-    async build(op) {
-      const body: BuildRequest = { dateKey, ...op };
-      return result(await post('/api/build', body));
-    },
-  };
-};
+export const createServerService = (): GameService => ({
+  load: () => request('/api/state', parseStateResponse),
+  test: (dateKey, layout) => {
+    const body: TestRequest = { dateKey, layout: [...layout] };
+    return request('/api/test', parseTestResponse, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Local, single-browser implementation for UI work without the Devvit server.
-// Enabled only when built with VITE_LOCAL_DEMO=1 (see README).
+// Enabled only when built with VITE_LOCAL_DEMO=1 (`npm run play`).
 // ---------------------------------------------------------------------------
 
-/** Saves from older versions are upgraded by the same parser the server uses. */
-const read = (key: string): TowerState | null => {
-  try {
-    const raw = localStorage.getItem(key);
-    const v: unknown = raw ? JSON.parse(raw) : null;
-    if (typeof v !== 'object' || v === null || !('tower' in v)) return null;
-    return parseTower(v.tower);
-  } catch {
-    return null;
-  }
-};
+const attemptKey = (dateKey: string) => `skyshift:local:attempt:${dateKey}`;
 
-const write = (key: string, tower: TowerState) => {
-  try {
-    localStorage.setItem(key, JSON.stringify({ tower }));
-  } catch {
-    // Storage blocked (private mode etc.): the round just won't persist.
-  }
-};
-
-export const createLocalService = (username = 'you') => {
+export const createLocalService = () => {
   const dateKey = utcDateKey();
-  const key = `skyshift:local:${dateKey}`;
-  let tower: TowerState = read(key) ?? dayStart(dateKey);
-
-  const view = (): GameView => ({
-    dateKey,
-    tower,
-    username,
-  });
-  const apply = (r: { state: TowerState } | { error: string }): BuildResult => {
-    if ('error' in r) return { ok: false, reason: r.error, view: view() };
-    tower = r.state;
-    write(key, tower);
-    return { ok: true, view: view() };
+  const readAttempt = (): Attempt | null => {
+    try {
+      return parseAttemptJson(localStorage.getItem(attemptKey(dateKey)));
+    } catch {
+      return null;
+    }
   };
-
-  const service: GameService & { reset(): GameView } = {
-    async load() {
-      return view();
+  const service = {
+    async load(): Promise<StateResponse> {
+      return { dateKey, username: 'you', attempt: readAttempt() };
     },
-    async build(op) {
-      const at = Date.now();
-      return apply(
-        op.op === 'place'
-          ? applyPlace(tower, op.piece, username, at)
-          : applyRemove(tower, op.slot, username, at)
-      );
+    async test(
+      day: string,
+      layout: readonly SimPiece[]
+    ): Promise<TestResponse> {
+      const had = readAttempt();
+      if (had)
+        return {
+          ok: false,
+          reason: 'You already ran today’s test.',
+          attempt: had,
+        };
+      const config = dailyConfig(day);
+      const problem = layoutProblem(layout, config);
+      if (problem) return { ok: false, reason: problem, attempt: null };
+      const r = simulate(layout, config);
+      const attempt: Attempt = {
+        layout: [...layout],
+        score: r.score,
+        budgetLeft: r.budgetLeft,
+        failureFloor: r.failureFloor,
+        cost: r.cost,
+        at: Date.now(),
+      };
+      try {
+        localStorage.setItem(attemptKey(dateKey), JSON.stringify(attempt));
+      } catch {
+        // Storage blocked: the result just won't persist.
+      }
+      return { ok: true, attempt };
     },
+    /** Dev only: forget today's attempt. */
     reset() {
-      tower = dayStart(dateKey);
-      write(key, tower);
-      return view();
+      try {
+        localStorage.removeItem(attemptKey(dateKey));
+      } catch {
+        // Nothing stored.
+      }
     },
   };
   return service;
 };
 
 export type LocalService = ReturnType<typeof createLocalService>;
+
+// ---------------------------------------------------------------------------
+// The tower in progress, kept in this browser until it's tested.
+// ---------------------------------------------------------------------------
+
+const draftKey = (dateKey: string) => `skyshift:draft:${dateKey}`;
+
+export const loadDraft = (dateKey: string): SimPiece[] => {
+  try {
+    const raw = localStorage.getItem(draftKey(dateKey));
+    return (raw ? parseLayout(JSON.parse(raw)) : null) ?? [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveDraft = (dateKey: string, layout: readonly SimPiece[]) => {
+  try {
+    localStorage.setItem(draftKey(dateKey), JSON.stringify(layout));
+  } catch {
+    // Storage blocked: the draft just won't survive a reload.
+  }
+};

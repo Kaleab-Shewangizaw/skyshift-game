@@ -1,36 +1,42 @@
-import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { QUALITY } from './quality';
-import type { TowerState } from '../../shared/rules';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
-  STOREY,
-  type PieceKind,
-  type PieceSpec,
-  type WallMaterial,
-} from '../../shared/structure';
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { DayConfig, FloorStatus, SimPiece } from '../../shared/sim';
+import {
+  DURATION,
+  envelope,
+  startOf,
+  type QuakeAnim,
+} from '../game/quakeTiming';
 import { City } from './City';
 import { Crane } from './Crane';
-import { CRANE_POS, PAD_TOP } from './layout';
-import { Player } from './Player';
-import { buildColliders } from './physics';
-import { Structure, type BuildView } from './Structure';
+import { BAY, CRANE_POS, STOREY_H, floorY } from './layout';
+import { QUALITY } from './quality';
+import { Tower3D } from './Tower3D';
+import { Worker } from './Worker';
 
 export type City3DProps = {
-  tower: TowerState;
-  /** Pixels covered by the HUD at the top and controls at the bottom. */
+  layout: readonly SimPiece[];
+  day: DayConfig;
+  floor: number;
+  targets: readonly SimPiece[];
+  erasing: boolean;
+  onPick: (p: SimPiece) => void;
+  tint: readonly FloorStatus[] | null;
+  animRef: RefObject<QuakeAnim | null>;
+  /** Frame the whole tower (during and after the quake) instead of one floor. */
+  overview: boolean;
+  /** Pixels covered by the HUD at the top and the controls at the bottom. */
   insetTop: number;
   insetBottom: number;
-  /** Selected piece, and the callback for the spot the worker aims at. */
-  kind: PieceKind;
-  material: WallMaterial;
-  onAim: (spec: PieceSpec, level: number) => void;
-  /** Blueprint pieces still to build, drawn as a see-through plan. */
-  plan: readonly PieceSpec[];
-  /** Grid and ghost around the worker. */
-  build: BuildView | null;
-  onCell: (x: number, z: number, level: number) => void;
 };
 
 const FOV = 50;
@@ -39,29 +45,24 @@ const SKY_TOP = '#9ed4f2';
 const SKY_HORIZON = '#e7f6ff';
 const GROUND = '#7fa7b8';
 const night = false;
+/** The lot's pad: the center city tile. */
+const PADS = ['0,0'];
 
 export const City3D = (p: City3DProps) => {
-  const { pads, pieces } = p.tower;
-  const colliders = useMemo(
-    () => buildColliders(pads, pieces, CRANE_POS),
-    [pads, pieces]
+  const top = useMemo(
+    () => p.layout.reduce((h, q) => Math.max(h, floorY(q.floor + 1)), 0),
+    [p.layout]
   );
-  // The crane always stands taller than whatever has been built.
-  const buildingTop = useMemo(
-    () =>
-      pieces.reduce(
-        (top, piece) => Math.max(top, PAD_TOP + (piece.level + 1) * STOREY),
-        0
-      ),
-    [pieces]
-  );
+  // How hard the ground shakes right now, for the worker (updated each frame).
+  const shakingRef = useRef(0);
+  const lotEdge = (Math.max(p.day.lot.w, p.day.lot.d) * BAY) / 2;
   return (
     <Canvas
       shadows={QUALITY.softShadows ? 'soft' : true}
       dpr={QUALITY.dpr}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       onCreated={({ gl, scene }) => {
-        // Soft studio reflections, so steel, glass and car paint actually shine.
+        // Soft studio reflections, so steel and glass actually shine.
         const pmrem = new THREE.PMREMGenerator(gl);
         scene.environment = pmrem.fromScene(
           new RoomEnvironment(),
@@ -70,26 +71,120 @@ export const City3D = (p: City3DProps) => {
         scene.environmentIntensity = 0.35;
         pmrem.dispose();
       }}
-      // A near plane at 0.6 m (not 0.3) gives the depth buffer 2× the precision,
-      // which keeps distant faces from shimmering through each other.
-      camera={{ fov: FOV, near: 0.6, far: 1500, position: [0, 8, 14] }}
+      camera={{ fov: FOV, near: 0.6, far: 1500, position: [22, 18, 26] }}
       style={{ touchAction: 'none' }}
     >
       <Sky top={SKY_TOP} horizon={SKY_HORIZON} night={night} />
       <Lights night={night} />
-      <City night={night} wind={1} ground={GROUND} pads={pads} />
-      <Structure pieces={pieces} pads={pads} plan={p.plan} build={p.build} />
-      <Crane x={CRANE_POS[0]} z={CRANE_POS[1]} buildingTop={buildingTop} />
-      <Player
-        colliders={colliders}
-        onCell={p.onCell}
-        kind={p.kind}
-        material={p.material}
-        onAim={p.onAim}
-      />
+      <Shake animRef={p.animRef} shakingRef={shakingRef}>
+        <City night={night} wind={p.day.wind} ground={GROUND} pads={PADS} />
+        <Crane x={CRANE_POS[0]} z={CRANE_POS[1]} buildingTop={top} />
+        <Tower3D
+          layout={p.layout}
+          day={p.day}
+          floor={p.floor}
+          targets={p.targets}
+          erasing={p.erasing}
+          onPick={p.onPick}
+          tint={p.tint}
+          animRef={p.animRef}
+        />
+        <Worker
+          position={[lotEdge + 1.6, floorY(0), lotEdge + 1.2]}
+          heading={-2.4}
+          shakingRef={shakingRef}
+        />
+      </Shake>
+      <CameraRig floor={p.floor} overview={p.overview} top={top} />
       <ViewOffset insetTop={p.insetTop} insetBottom={p.insetBottom} />
     </Canvas>
   );
+};
+
+/** Jolts the whole world while the ground shakes (the camera stays put). */
+const Shake = ({
+  animRef,
+  shakingRef,
+  children,
+}: {
+  animRef: RefObject<QuakeAnim | null>;
+  shakingRef: RefObject<number>;
+  children: ReactNode;
+}) => {
+  const g = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    const a = animRef.current;
+    const t = a ? clock.elapsedTime - startOf(a, clock.elapsedTime) : Infinity;
+    const env = a && t < DURATION[a.mode] ? envelope(a.mode, t) : 0;
+    shakingRef.current = env;
+    const k = env * (a?.mode === 'official' ? 0.22 : 0.1);
+    g.current?.position.set(
+      Math.sin(clock.elapsedTime * 47) * k,
+      Math.sin(clock.elapsedTime * 31) * k * 0.4,
+      Math.cos(clock.elapsedTime * 41) * k
+    );
+  });
+  return <group ref={g}>{children}</group>;
+};
+
+/** Orbit camera around the lot: drag to turn, pinch or scroll to zoom. Follows the floor being edited. */
+const CameraRig = ({
+  floor,
+  overview,
+  top,
+}: {
+  floor: number;
+  overview: boolean;
+  /** Height of the tower's top (m). */
+  top: number;
+}) => {
+  const gl = useThree((s) => s.gl);
+  const get = useThree((s) => s.get);
+  const orbit = useRef<OrbitControls | null>(null);
+  useEffect(() => {
+    const c = new OrbitControls(get().camera, gl.domElement);
+    c.enableDamping = true;
+    c.dampingFactor = 0.12;
+    c.enablePan = false;
+    c.minDistance = 8;
+    c.maxDistance = 140;
+    c.minPolarAngle = 0.2;
+    c.maxPolarAngle = Math.PI / 2 - 0.05;
+    c.target.set(0, floorY(0) + STOREY_H, 0);
+    c.update();
+    orbit.current = c;
+    return () => {
+      c.dispose();
+      orbit.current = null;
+    };
+  }, [get, gl]);
+  useFrame((state, dt) => {
+    const c = orbit.current;
+    if (!c) return;
+    // Glide the focus (and the camera with it) to the floor being edited,
+    // or to the middle of the tower when watching the whole thing.
+    const ease = Math.min(1, dt * 3);
+    const want = overview
+      ? Math.max(STOREY_H, top * 0.5)
+      : floorY(floor) + STOREY_H * 0.5;
+    const dy = (want - c.target.y) * ease;
+    if (Math.abs(dy) > 1e-4) {
+      c.target.y += dy;
+      state.camera.position.y += dy;
+    }
+    // Back off far enough to fit the whole tower in view.
+    if (overview) {
+      const fit = top * 1.25 + 12;
+      const off = state.camera.position.clone().sub(c.target);
+      const d = off.length();
+      if (d < fit - 0.05) {
+        off.setLength(d + (fit - d) * ease);
+        state.camera.position.copy(c.target).add(off);
+      }
+    }
+    c.update();
+  });
+  return null;
 };
 
 /** Gradient sky dome; fog fades the city into the horizon color. */

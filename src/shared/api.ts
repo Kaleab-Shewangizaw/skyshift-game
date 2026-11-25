@@ -1,26 +1,37 @@
-import type { PieceSpec } from './structure.ts';
-import type { TowerState } from './rules.ts';
+import type { SimPiece } from './sim.ts';
+
+/** One player's official quake test for a day. Stored once, never overwritten. */
+export type Attempt = {
+  layout: SimPiece[];
+  score: number;
+  budgetLeft: number;
+  failureFloor: number | null;
+  cost: number;
+  at: number;
+};
 
 /** GET /api/state */
 export type StateResponse = {
-  /** The server's current UTC day. The client derives the day's blueprint from it. */
+  /** The server's current UTC day; the client derives the day's quake from it. */
   dateKey: string;
-  tower: TowerState;
   /** null when the viewer is logged out. */
   username: string | null;
+  /** Today's official test, if this player already ran it. */
+  attempt: Attempt | null;
 };
 
-/** Building is unlimited; the answer always carries fresh state. */
-export type BuildResponse =
-  | { ok: true; state: StateResponse }
-  | { ok: false; reason: string; state: StateResponse };
+/** POST /api/test: run today's official test on this tower. */
+export type TestRequest = { dateKey: string; layout: SimPiece[] };
 
-/** POST /api/build body: place a piece, or take down your own piece by its slot. */
-export type BuildRequest =
-  | { dateKey: string; op: 'place'; piece: PieceSpec }
-  | { dateKey: string; op: 'remove'; slot: string };
+/**
+ * `ok: false` is a friendly refusal (already tested today, new day started,
+ * logged out); it carries the stored attempt when there is one.
+ */
+export type TestResponse =
+  | { ok: true; attempt: Attempt }
+  | { ok: false; reason: string; attempt: Attempt | null };
 
-/** Non-2xx responses: malformed request, missing context, server busy. */
+/** Non-2xx responses: malformed request, missing context, server error. */
 export type ApiError = {
   status: 'error';
   message: string;
