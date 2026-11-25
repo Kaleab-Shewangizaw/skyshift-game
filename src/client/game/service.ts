@@ -1,4 +1,3 @@
-import type { Presence } from '../../shared/live';
 import type {
   ApiError,
   BuildRequest,
@@ -37,21 +36,10 @@ export type BuildOp =
   | { op: 'place'; piece: PieceSpec }
   | { op: 'remove'; slot: string };
 
-/**
- * This open game's session id: sent with every request so realtime echoes
- * of our own actions can be told apart (even with two windows on one account).
- */
-export const SESSION_ID = Math.random()
-  .toString(36)
-  .slice(2, 12)
-  .padEnd(6, '0');
-
 export type GameService = {
   load(): Promise<GameView>;
   /** Place a piece, or take down one of your own by its slot. Unlimited. */
   build(op: BuildOp): Promise<BuildResult>;
-  /** Report where this player's worker is, for live presence. Fire and forget. */
-  presence(p: Presence): void;
 };
 
 // ---------------------------------------------------------------------------
@@ -81,10 +69,7 @@ const request = async <T>(
 ): Promise<T> => {
   let res: Response;
   try {
-    res = await fetch(path, {
-      ...init,
-      headers: { ...init?.headers, 'x-skyshift-sid': SESSION_ID },
-    });
+    res = await fetch(path, init);
   } catch {
     throw new Error(
       "Can't reach the site. Check your connection and try again."
@@ -129,18 +114,6 @@ export const createServerService = (): GameService => {
     async build(op) {
       const body: BuildRequest = { dateKey, ...op };
       return result(await post('/api/build', body));
-    },
-    presence(p) {
-      fetch('/api/presence', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-skyshift-sid': SESSION_ID,
-        },
-        body: JSON.stringify(p),
-      }).catch(() => {
-        // Presence is best effort.
-      });
     },
   };
 };
@@ -192,9 +165,6 @@ export const createLocalService = (username = 'you') => {
   const service: GameService & { reset(): GameView } = {
     async load() {
       return view();
-    },
-    presence() {
-      // Nobody else is here in local play.
     },
     async build(op) {
       const at = Date.now();

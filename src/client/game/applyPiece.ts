@@ -11,9 +11,8 @@ export type PieceChange = {
 
 /**
  * Apply a piece change to the view with the shared rules, exactly as the
- * server did. Used for other players' changes arriving over realtime, and
- * for our own taps before the server answers. Returns null if the rules say
- * no here (our view is out of date): the caller then reloads.
+ * server will, so a tap shows at once before the server answers. Returns
+ * null if the rules say no here (our view is out of date).
  */
 export const applyPieceChange = (
   v: GameView,

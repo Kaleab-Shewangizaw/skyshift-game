@@ -40,7 +40,6 @@
   },
   "permissions": {
     "redis": true,
-    "reddit": true,
-    "realtime": true
+    "reddit": true
   }
 }

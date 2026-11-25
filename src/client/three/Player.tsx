@@ -13,7 +13,6 @@ import {
   type WallMaterial,
 } from '../../shared/structure';
 import { controls, takeJump, takeRide, takeTeleport } from '../game/controls';
-import { setMyPosition } from '../game/remote';
 import { PAD_TOP } from './layout';
 import { step, storeyOf, type Body, type Collider } from './physics';
 
@@ -193,9 +192,6 @@ export const Player = ({
       lastCell.current = cellKey;
       onCell(cx, cz, floor);
     }
-
-    // Shared with the presence reporter (other players see this worker).
-    setMyPosition({ x: b.x, y: b.y, z: b.z, h: b.heading, crane: false });
 
     // The build spot in front of the worker, on the floor they stand on.
     const level = storeyOf(b.y);

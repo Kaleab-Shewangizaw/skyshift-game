@@ -12,11 +12,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  connectRealtime,
-  context,
-  disconnectRealtime,
-} from '@devvit/web/client';
 import { createRoot } from 'react-dom/client';
 import {
   dailyBlueprint,
@@ -24,7 +19,6 @@ import {
   planAt,
   progressOf,
 } from '../shared/blueprints';
-import { parseLiveMessage, type LiveMessage } from '../shared/live';
 import { roundEndsAt } from '../shared/challenge';
 import type { Contribution, ContributionKind } from '../shared/rules';
 import {
@@ -47,15 +41,13 @@ import {
   useKeyboard,
 } from './game/controls';
 import { floorHeight } from './three/layout';
-import { applyPieceChange } from './game/livePiece';
-import { activeRemotes, myPosition, updateRemote } from './game/remote';
+import { applyPieceChange } from './game/applyPiece';
 import {
   createLocalService,
   createServerService,
   type GameService,
   type GameView,
   type LocalService,
-  SESSION_ID,
 } from './game/service';
 import type { GhostState } from './three/Structure';
 
@@ -285,95 +277,11 @@ export const App = () => {
 
   useKeyboard(true);
 
-  // ---- Live: other players' changes and workers (Reddit only) ----
+  // The latest view, for applying a tap before the server answers.
   const viewRef = useRef(view);
   useEffect(() => {
     viewRef.current = view;
   }, [view]);
-  const [live, setLive] = useState<'off' | 'connecting' | 'on'>(
-    backend.kind === 'server' ? 'connecting' : 'off'
-  );
-  const [othersHere, setOthersHere] = useState(0);
-  useEffect(() => {
-    if (backend.kind !== 'server') return;
-    const channel = context.postId;
-    if (!channel) return;
-    // Changes we can't apply piece by piece reload the state.
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const reloadSoon = () => {
-      if (pending) return;
-      pending = setTimeout(() => {
-        pending = null;
-        service.load().then(setView, () => {});
-      }, 300);
-    };
-    try {
-      connectRealtime<LiveMessage>({
-        channel,
-        onConnect: () => setLive('on'),
-        onDisconnect: () => setLive('connecting'),
-        onMessage: (raw) => {
-          const m = parseLiveMessage(raw);
-          // Our own actions echo back too: we've already shown them.
-          if (!m || m.sid === SESSION_ID) return;
-          if (m.t === 'pos') {
-            updateRemote(m);
-            return;
-          }
-          if (m.t === 'piece') {
-            // Apply the piece right away with the shared rules; reload if we're out of date.
-            const v = viewRef.current;
-            const next = v ? applyPieceChange(v, m) : null;
-            if (next) setView(next);
-            else reloadSoon();
-            return;
-          }
-          reloadSoon();
-        },
-      });
-    } catch (error) {
-      // No realtime (e.g. the permission is missing): the game still works,
-      // it just catches up on the regular refresh instead.
-      console.warn('Realtime unavailable:', error);
-      setTimeout(() => setLive('off'), 0);
-    }
-    return () => {
-      if (pending) clearTimeout(pending);
-      disconnectRealtime(channel);
-    };
-  }, [backend, service]);
-
-  // How many other workers are around, for the live indicator.
-  useEffect(() => {
-    if (backend.kind !== 'server') return;
-    const t = setInterval(() => setOthersHere(activeRemotes().length), 1000);
-    return () => clearInterval(t);
-  }, [backend]);
-
-  // Tell everyone where this worker is: five times a second while moving,
-  // with its velocity so others can glide it smoothly between reports.
-  useEffect(() => {
-    if (backend.kind !== 'server') return;
-    const STEP_MS = 200;
-    let prev = myPosition();
-    let last = { ...prev, at: 0 };
-    const t = setInterval(() => {
-      const p = myPosition();
-      const vx = (p.x - prev.x) / (STEP_MS / 1000);
-      const vz = (p.z - prev.z) / (STEP_MS / 1000);
-      prev = p;
-      const moved =
-        Math.hypot(p.x - last.x, p.z - last.z) > 0.05 ||
-        Math.abs(p.y - last.y) > 0.05 ||
-        Math.abs(p.h - last.h) > 0.05 ||
-        p.crane !== last.crane;
-      const heartbeat = Date.now() - last.at > 3000;
-      if (!moved && !heartbeat) return;
-      last = { ...p, at: Date.now() };
-      service.presence({ ...p, vx, vz });
-    }, STEP_MS);
-    return () => clearInterval(t);
-  }, [backend, service]);
 
   // ---- Loading and refreshing ----
   const load = useCallback(() => {
@@ -505,16 +413,6 @@ export const App = () => {
             <span className="chip px-2.5 py-0.5 text-xs font-bold">
               ⏱ {endsIn}
             </span>
-            {live !== 'off' && (
-              <span
-                className={`chip px-2.5 py-0.5 text-xs font-bold ${live === 'on' ? 'text-[#1f7a35]' : 'text-[#9a8466]'}`}
-                title="Realtime connection to this post"
-              >
-                {live === 'on'
-                  ? `📡 Live · ${othersHere} other${othersHere === 1 ? '' : 's'} here`
-                  : '📡 Connecting…'}
-              </span>
-            )}
           </div>
         </header>
 

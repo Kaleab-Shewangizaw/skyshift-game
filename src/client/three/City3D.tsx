@@ -15,7 +15,6 @@ import { City } from './City';
 import { Crane } from './Crane';
 import { CRANE_POS, PAD_TOP } from './layout';
 import { Player } from './Player';
-import { RemoteWorkers } from './RemoteWorkers';
 import { buildColliders } from './physics';
 import { Structure, type BuildView } from './Structure';
 
@@ -104,7 +103,6 @@ export const City3D = (p: City3DProps) => {
         material={p.material}
         onAim={p.onAim}
       />
-      <RemoteWorkers />
       <ViewOffset insetTop={p.insetTop} insetBottom={p.insetBottom} />
     </Canvas>
   );
