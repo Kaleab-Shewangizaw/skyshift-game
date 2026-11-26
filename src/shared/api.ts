@@ -16,9 +16,11 @@ export type GameInput = HighwaterInput;
 export type HighwaterResult = {
   game: 'highwater';
   dropTimes: number[];
-  /** Metres. */
+  /** Survived all the pieces, or caught by the flood. */
+  outcome: 'survived' | 'caught';
+  /** Pip's final height, metres. */
   height: number;
-  /** Height plus combo bonus, metres. */
+  /** Height, plus combo and survival bonuses if Pip survived, metres. */
   score: number;
   bestCombo: number;
   /** Pieces still on the tower at the end. */

@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRng } from '../rng.ts';
 import { sincos } from './detmath.ts';
-import { Tower, makeConfig, officialConfig, simulate } from './sim.ts';
+import { dailyConfig, practiceConfig } from './daily.ts';
+import { Tower, makeConfig, simulate } from './sim.ts';
 import { SIM } from './tuning.ts';
 
-const config = makeConfig(1234, null);
+// The swing and stacking rules, with no flood to get in the way.
+const config = makeConfig(1234, null, 0);
 
 /** The earliest time (1 ms steps) the hook is within 1 cm of `x`. */
 const timeFor = (tower: Tower, x: number): number => {
@@ -41,13 +43,13 @@ void test('the same drop times always give the same run', () => {
     { length: 25 },
     () => (t += 700 + Math.floor(rng() * 900))
   );
-  const a = simulate(times, officialConfig('2026-11-26'));
-  const b = simulate(times, officialConfig('2026-11-26'));
+  const a = simulate(times, dailyConfig('2026-11-26'));
+  const b = simulate(times, dailyConfig('2026-11-26'));
   assert.deepEqual(a, b);
   assert.equal(a.dropped, 25);
   assert.notDeepEqual(
     a.events.map((e) => e.releaseX),
-    simulate(times, officialConfig('2026-11-27')).events.map((e) => e.releaseX)
+    simulate(times, dailyConfig('2026-11-27')).events.map((e) => e.releaseX)
   );
 });
 
@@ -91,10 +93,9 @@ void test('a centred drop is PERFECT: snaps to the piece below and builds a comb
   assert.equal(second.y, SIM.blockH);
   assert.equal(second.combo, 2);
   assert.equal(tower.bestCombo, 2);
-  // Bonus: 1 then 2 combo steps.
-  assert.ok(
-    Math.abs(tower.score - (2 * SIM.blockH + 3 * SIM.comboBonusM)) < 1e-9
-  );
+  // Bonus: 1 then 2 combo steps, paid out only if Pip survives.
+  assert.ok(Math.abs(tower.bonus - 3 * SIM.comboBonusM) < 1e-9);
+  assert.equal(tower.score, 2 * SIM.blockH);
 });
 
 void test('an off-centre drop lands where it is and resets the combo', () => {
@@ -166,8 +167,138 @@ void test('drops too soon after the last one wait for the next piece', () => {
   assert.equal(e?.t, 100 + SIM.dropGapMs);
 });
 
-void test('official runs stop after the official piece count', () => {
+void test('official runs end, survived, after the official piece count', () => {
   const times = Array.from({ length: 40 }, (_, i) => i * 1000);
-  const r = simulate(times, officialConfig('2026-11-26'));
+  const r = simulate(times, makeConfig(5, SIM.officialPieces, 0));
   assert.equal(r.dropped, SIM.officialPieces);
+  assert.equal(r.outcome, 'survived');
+});
+
+// --- The flood ---
+
+const RATE = 0.5;
+const flood = () => new Tower(makeConfig(1234, null, RATE));
+
+void test('the flood rises at its rate from its start', () => {
+  const tower = flood();
+  assert.equal(tower.level(0), SIM.floodStart);
+  assert.ok(
+    Math.abs(tower.level(4000) - (SIM.floodStart + 2 * RATE * 2)) < 1e-12
+  );
+});
+
+void test('a missed piece falls in and knocks the flood back by its mass', () => {
+  const tower = flood();
+  dropAt(tower, 0);
+  const t = timeFor(tower, 2.3);
+  const before = tower.level(t);
+  const e = tower.drop(t);
+  assert.equal(e?.result, 'miss');
+  const knock = SIM.knockPerMass * SIM.blockW * SIM.blockH;
+  assert.ok(Math.abs((e?.knock ?? 0) - knock) < 1e-12);
+  assert.ok(Math.abs((e?.level ?? 0) - (before - knock)) < 1e-12);
+  // And it keeps rising from there.
+  assert.ok(Math.abs(tower.level(t + 1000) - (before - knock + RATE)) < 1e-12);
+});
+
+void test('knockback never pushes the flood below its floor', () => {
+  const tower = new Tower(makeConfig(1234, null, 0.1));
+  dropAt(tower, 0);
+  for (let i = 0; i < 20; i++) dropAt(tower, 2.3);
+  assert.equal(tower.level(tower.nextDropAt - SIM.dropGapMs), SIM.floodFloor);
+});
+
+void test('toppled pieces knock the flood back too, more for more pieces', () => {
+  const tower = new Tower(makeConfig(1234, null, 0.01));
+  dropAt(tower, 0);
+  const one = dropAt(tower, 1.5);
+  assert.deepEqual(one.toppled, [1]);
+  assert.ok(Math.abs(one.knock - SIM.knockPerMass * 1.6) < 1e-12);
+  const big = new Tower(makeConfig(1234, null, 0.01));
+  dropAt(big, 0);
+  const e = [0.7, 1.4, 2.1]
+    .map((x) => dropAt(big, x))
+    .find((d) => d.toppled.length);
+  assert.ok(e && e.knock > one.knock);
+  assert.ok(
+    Math.abs(e.knock - SIM.knockPerMass * 1.6 * e.toppled.length) < 1e-9
+  );
+});
+
+void test('with no taps, the flood catches Pip on the rock', () => {
+  const r = simulate([], makeConfig(1, SIM.officialPieces, RATE));
+  assert.equal(r.outcome, 'caught');
+  assert.equal(r.endT, (-SIM.floodStart / RATE) * 1000);
+  assert.equal(r.score, 0);
+});
+
+void test('caught mid-run: later taps are ignored and no bonus is paid', () => {
+  const cfg = makeConfig(1234, SIM.officialPieces, RATE);
+  const tower = new Tower(cfg);
+  const times = [timeFor(tower, 0)];
+  tower.drop(times[0]!);
+  times.push(timeFor(tower, 0));
+  tower.drop(times[1]!);
+  // Then wait far too long, and keep tapping.
+  const late = [60_000, 61_000, 62_000];
+  const r = simulate([...times, ...late], cfg);
+  assert.equal(r.outcome, 'caught');
+  assert.equal(r.dropped, 2);
+  assert.equal(r.height, 2 * SIM.blockH);
+  assert.equal(r.score, r.height);
+  assert.ok(r.bestCombo === 2);
+  // Caught exactly when the level reached Pip's feet.
+  const after = new Tower(cfg);
+  for (const t of times) after.drop(t);
+  assert.equal(r.endT, after.caughtAt());
+  assert.ok(Math.abs(after.level(r.endT ?? 0) - r.height) < 1e-9);
+});
+
+void test('after a topple Pip and the flood both drop, and caught is checked at once', () => {
+  const tower = new Tower(makeConfig(1234, null, RATE));
+  dropAt(tower, 0);
+  dropAt(tower, 0.9);
+  // Wait until the flood is close under Pip (1.6 m), then topple the top.
+  let t = tower.caughtAt() - 1500;
+  while (Math.abs(tower.hookX(t) - 1.8) > 0.02) t++;
+  const before = tower.level(t);
+  const e = tower.drop(t);
+  assert.equal(e?.toppled.length, 2);
+  assert.equal(e?.height, SIM.blockH);
+  assert.ok(Math.abs((e?.level ?? 0) - (before - e!.knock)) < 1e-12);
+  assert.equal(e?.outcome, e!.level >= e!.height ? 'caught' : 'running');
+});
+
+void test('surviving pays the survival and combo bonuses', () => {
+  const cfg = makeConfig(1234, SIM.officialPieces, 0.05);
+  const tower = new Tower(cfg);
+  const times: number[] = [];
+  for (let i = 0; i < SIM.officialPieces; i++) {
+    const t = timeFor(tower, tower.stack.at(-1)?.x ?? 0);
+    times.push(t);
+    tower.drop(t);
+  }
+  const r = simulate(times, cfg);
+  assert.equal(r.outcome, 'survived');
+  assert.equal(r.bestCombo, SIM.officialPieces);
+  assert.ok(
+    Math.abs(r.score - (r.height + tower.bonus + SIM.survivalBonus)) < 1e-9
+  );
+  assert.ok(r.score > r.height + SIM.survivalBonus);
+});
+
+void test('daily chapters: deterministic, never the same threat two days running', () => {
+  assert.deepEqual(dailyConfig('2026-12-01'), dailyConfig('2026-12-01'));
+  let prev = '';
+  for (let i = 0; i < 40; i++) {
+    const d = new Date(Date.UTC(2026, 10, 25 + i)).toISOString().slice(0, 10);
+    const c = dailyConfig(d);
+    assert.notEqual(c.threat, prev, d);
+    assert.equal(c.riseRate, SIM.riseRate[c.threat]);
+    assert.equal(c.pieceCount, SIM.officialPieces);
+    assert.ok(c.story.length > 0);
+    prev = c.threat;
+  }
+  assert.equal(practiceConfig(7, 'lava').threat, 'lava');
+  assert.equal(practiceConfig(7).pieceCount, null);
 });

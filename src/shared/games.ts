@@ -1,4 +1,5 @@
 import { dayNumber, isDateKey } from './day.ts';
+import { chapterLabel, dailyConfig } from './highwater/daily.ts';
 
 export const GAME_IDS = ['highwater'] as const;
 export type GameId = (typeof GAME_IDS)[number];
@@ -13,8 +14,9 @@ export const GAME_TAGLINES: Record<GameId, string> = {
   highwater: 'The flood is rising. Stack blocks so Pip can climb out.',
 };
 
+/** "Highwater · Day 9 · 🔥 Lava Day" */
 export const postTitle = (game: GameId, dateKey: string): string =>
-  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)}`;
+  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${chapterLabel(dailyConfig(dateKey).threat)}`;
 
 /** Stored as the post's postData when the post is created. */
 export type PostMeta = { game: GameId; dateKey: string };

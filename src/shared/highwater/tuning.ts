@@ -27,13 +27,25 @@ export const SIM = {
   baseW: 3.2,
 
   // --- Score ---
-  /** Bonus metres per PERFECT, multiplied by the combo count. */
+  /** Bonus metres per PERFECT, multiplied by the combo count (paid if Pip survives). */
   comboBonusM: 0.1,
   /** The combo multiplier stops growing here. */
   comboBonusCap: 10,
 
   /** Pieces in an official run. */
   officialPieces: 25,
+
+  // --- The flood (water, lava, goo or fog) ---
+  /** Where it starts, metres (the top of Pip's rock is 0). */
+  floodStart: -2.5,
+  /** It can never be knocked back below this, metres. */
+  floodFloor: -6,
+  /** How fast it rises, metres per second, by threat. */
+  riseRate: { water: 0.3, lava: 0.26, goo: 0.34, fog: 0.3 },
+  /** Knockback per unit of mass that falls in, metres (a block weighs 1.6). */
+  knockPerMass: 0.55,
+  /** Extra metres for surviving all the pieces (combo bonus counts too). */
+  survivalBonus: 5,
 } as const;
 
 export const FEEL = {

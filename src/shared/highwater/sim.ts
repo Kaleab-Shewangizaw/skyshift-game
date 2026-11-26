@@ -1,4 +1,4 @@
-import { hashString, makeRng } from '../rng.ts';
+import { makeRng } from '../rng.ts';
 import { detSin } from './detmath.ts';
 import { SIM } from './tuning.ts';
 
@@ -14,6 +14,12 @@ import { SIM } from './tuning.ts';
 // Then the tower is checked level by level: if the centre of mass of
 // everything above a piece is past that piece's edge, everything above it
 // topples off and is lost. The worst level's ratio is the tower's lean.
+//
+// Pip stands on top of the tower. A flood rises at a constant rate; every
+// piece that falls in (a miss or a topple) knocks it back by its mass. The
+// run ends when all the pieces are placed (survived) or the flood reaches
+// Pip's feet (caught). Being caught is worked out from time alone, so it
+// happens even if the player stops tapping.
 
 export type SimConfig = {
   /** Varies the swing's starting point (practice runs use a random seed). */
@@ -22,21 +28,21 @@ export type SimConfig = {
   pieceCount: number | null;
   swingAmp: number;
   swingPeriodMs: number;
+  /** Flood rise, metres per second (0 = no flood, for tests). */
+  riseRate: number;
 };
 
 export const makeConfig = (
   seed: number,
-  pieceCount: number | null
+  pieceCount: number | null,
+  riseRate: number = SIM.riseRate.water
 ): SimConfig => ({
   seed,
   pieceCount,
   swingAmp: SIM.swingAmp,
   swingPeriodMs: SIM.swingPeriodMs,
+  riseRate,
 });
-
-/** Placeholder official config until the daily configs land (phase 2). */
-export const officialConfig = (dateKey: string): SimConfig =>
-  makeConfig(hashString(`highwater:${dateKey}`), SIM.officialPieces);
 
 export type Placed = {
   /** Drop index of this piece. */
@@ -51,6 +57,7 @@ export type Placed = {
 };
 
 export type DropResult = 'perfect' | 'land' | 'miss';
+export type Outcome = 'running' | 'survived' | 'caught';
 
 export type DropEvent = {
   index: number;
@@ -75,21 +82,30 @@ export type DropEvent = {
   toppleDir: number;
   /** Signed lean after this drop: worst level's centre-of-mass ratio. */
   lean: number;
+  /** Tower height = Pip's height after this drop. */
   height: number;
-  score: number;
+  /** How far everything that fell in pushed the flood down, metres. */
+  knock: number;
+  /** Flood level right after this drop, metres. */
+  level: number;
+  outcome: Outcome;
 };
 
 export type SimResult = {
   events: DropEvent[];
+  /** Pip's final height, metres. */
   height: number;
-  /** Height plus combo bonus, metres. */
+  /** Final score, metres: height, plus bonuses if Pip survived. */
   score: number;
   bestCombo: number;
   standing: number;
   dropped: number;
+  outcome: Outcome;
+  /** When the run ended, ms (caught: the moment the flood reached Pip). */
+  endT: number | null;
 };
 
-/** The base the tower stands on, as a support level. */
+/** The rock Pip starts on, as a support level. */
 const BASE = { x: 0, w: SIM.baseW };
 
 /**
@@ -129,11 +145,16 @@ export class Tower {
   bestCombo = 0;
   bonus = 0;
   lean = 0;
+  outcome: Outcome = 'running';
+  endT: number | null = null;
   /** Time of the last drop, ms (null before the first). */
   private lastT: number | null = null;
   /** Swing phase at lastT, and angular speed since then (rad/ms). */
   private phase: number;
   private omega: number;
+  /** Flood level at floodT. */
+  private floodAt: number = SIM.floodStart;
+  private floodT = 0;
 
   constructor(config: SimConfig) {
     this.config = config;
@@ -147,22 +168,51 @@ export class Tower {
   }
 
   get finished(): boolean {
-    const n = this.config.pieceCount;
-    return n !== null && this.dropped >= n;
+    return this.outcome !== 'running';
   }
 
+  /** Top of the tower, which is where Pip stands. */
   get height(): number {
     const top = this.stack[this.stack.length - 1];
     return top ? top.y + top.h : 0;
   }
 
   get score(): number {
-    return this.height + this.bonus;
+    return this.outcome === 'survived'
+      ? this.height + this.bonus + SIM.survivalBonus
+      : this.height;
   }
 
   /** Earliest time the next drop can happen, ms. */
   get nextDropAt(): number {
     return this.lastT === null ? 0 : this.lastT + SIM.dropGapMs;
+  }
+
+  /** Flood level at time t (t >= the last drop), metres. */
+  level(t: number): number {
+    if (this.endT !== null) t = Math.min(t, this.endT);
+    return this.floodAt + (this.config.riseRate * (t - this.floodT)) / 1000;
+  }
+
+  /** When the flood will reach Pip if nothing changes, ms (Infinity if never). */
+  caughtAt(): number {
+    const gap = this.height - this.floodAt;
+    if (gap <= 0) return this.floodT;
+    if (this.config.riseRate <= 0) return Infinity;
+    return this.floodT + (gap * 1000) / this.config.riseRate;
+  }
+
+  /** Mark the run caught if the flood has reached Pip by time t. */
+  checkCaught(t: number): boolean {
+    if (this.outcome !== 'running') return this.outcome === 'caught';
+    const c = this.caughtAt();
+    if (c === Infinity || c > t) return false;
+    this.outcome = 'caught';
+    this.endT = c;
+    // Lock the level where it caught Pip.
+    this.floodAt = this.level(c);
+    this.floodT = c;
+    return true;
   }
 
   /** Hook position at time t (t >= the last drop), metres. */
@@ -180,6 +230,8 @@ export class Tower {
   drop(requestedT: number): DropEvent | null {
     if (this.finished) return null;
     const t = Math.max(requestedT, this.nextDropAt);
+    // Too late: the flood got Pip before this tap.
+    if (this.checkCaught(t)) return null;
     const releaseX = this.hookX(t);
     const { w, h } = this.nextPiece();
     const index = this.dropped;
@@ -210,8 +262,10 @@ export class Tower {
 
     let toppled: number[] = [];
     let toppleDir = 0;
+    let lostMass = 0;
     if (result === 'miss') {
       this.combo = 0;
+      lostMass = w * h;
     } else {
       this.stack.push({ index, x, y, w, h, mass: w * h });
       if (result === 'perfect') {
@@ -222,6 +276,7 @@ export class Tower {
       // Topple from the lowest failing level until what's left stands.
       for (let s = stability(this.stack); s.failAt !== null;) {
         const gone = this.stack.splice(s.failAt + 1);
+        for (const p of gone) lostMass += p.mass;
         toppled = [...gone.map((p) => p.index).reverse(), ...toppled];
         if (toppleDir === 0) toppleDir = s.lean < 0 ? -1 : 1;
         s = stability(this.stack);
@@ -229,6 +284,21 @@ export class Tower {
       if (toppled.length) this.combo = 0;
     }
     this.lean = stability(this.stack).lean;
+
+    // Everything that fell in pushes the flood back.
+    const knock = SIM.knockPerMass * lostMass;
+    this.floodAt = Math.max(SIM.floodFloor, this.level(t) - knock);
+    this.floodT = t;
+    // A topple can drop Pip straight into it.
+    this.checkCaught(t);
+    if (
+      this.outcome === 'running' &&
+      this.config.pieceCount !== null &&
+      this.dropped + 1 >= this.config.pieceCount
+    ) {
+      this.outcome = 'survived';
+      this.endT = t;
+    }
 
     const impact =
       result === 'miss'
@@ -252,7 +322,9 @@ export class Tower {
       toppleDir,
       lean: this.lean,
       height: this.height,
-      score: this.score,
+      knock,
+      level: this.floodAt,
+      outcome: this.outcome,
     };
     this.events.push(event);
     return event;
@@ -266,16 +338,22 @@ export class Tower {
       bestCombo: this.bestCombo,
       standing: this.stack.length,
       dropped: this.dropped,
+      outcome: this.outcome,
+      endT: this.endT,
     };
   }
 }
 
-/** Play a whole run from its drop times (ms since the run started). */
+/**
+ * Play a whole run from its drop times (ms since the run started). If the
+ * taps run out before the end, the flood keeps rising until it catches Pip.
+ */
 export const simulate = (
   dropTimes: readonly number[],
   config: SimConfig
 ): SimResult => {
   const tower = new Tower(config);
   for (const t of dropTimes) if (!tower.drop(t)) break;
+  tower.checkCaught(Infinity);
   return tower.result();
 };

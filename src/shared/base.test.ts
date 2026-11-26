@@ -18,7 +18,10 @@ void test('date keys are UTC days', () => {
 void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-11-25'), 1);
   assert.equal(dayNumber('2026-12-05'), 11);
-  assert.equal(postTitle('highwater', '2026-11-25'), 'Highwater · Day 1');
+  assert.equal(
+    postTitle('highwater', '2026-11-25'),
+    'Highwater · Day 1 · 🔥 Lava Day'
+  );
 });
 
 void test('post meta parsing', () => {
@@ -70,7 +73,8 @@ void test('share text', () => {
       {
         game: 'highwater',
         dropTimes: [],
-        height: 50.4,
+        outcome: 'survived',
+        height: 51.6,
         score: 52.1,
         bestCombo: 7,
         standing: 22,
@@ -78,6 +82,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Highwater · Day 1 · 📏 52.1m · combo x7 · #4'
+    'Highwater · Day 1 · 🔥 lava · Pip climbed 52m · survived · #4'
   );
 });
