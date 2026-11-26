@@ -27,6 +27,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
   const grin = useRef<Mesh>(null);
   const ohh = useRef<Mesh>(null);
   const sweat = useRef<Mesh>(null);
+  const line = useRef<Mesh>(null);
 
   useFrame(({ clock }) => {
     const run = runRef.current;
@@ -59,6 +60,16 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (p.state === 'fall') tilt = Math.sin(now * 18) * 0.35;
     if (p.state === 'ledge') tilt = Math.sin(now * 3) * 0.06;
     if (p.state === 'caught') tilt = Math.sin(now * 4) * 0.2;
+    // Sprinting across the roof: lean in, bob with each stride.
+    if (p.state === 'run') {
+      tilt = -p.face * 0.35;
+      lift = Math.abs(Math.sin(now * 22)) * 0.08;
+    }
+    if (p.state === 'leap') {
+      tilt = -p.face * 0.6;
+      sy += 0.1;
+    }
+    if (p.state === 'grapple') sy += 0.2;
     b.position.y = lift;
     b.rotation.z = tilt;
     b.scale.set(1 + (1 - sy) * 0.6, sy, 1);
@@ -77,12 +88,20 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       up = 1.3;
       wave = Math.sin(now * 24) * 0.45;
     } else if (p.state === 'hop') up = 1.6;
+    else if (p.state === 'run') {
+      up = 0.9;
+      wave = Math.sin(now * 22) * 0.9;
+    } else if (p.state === 'leap' || p.state === 'grapple') up = 2.8;
     if (armL.current) armL.current.rotation.z = -up - wave;
     if (armR.current) armR.current.rotation.z = up - wave;
 
     // Face. Blink every few seconds; wide eyes in a panic; happy squint on a cheer.
     const blinking = now % 3.7 < 0.12;
-    const happy = p.state === 'cheer' || p.state === 'escaped';
+    const happy =
+      p.state === 'cheer' ||
+      p.state === 'escaped' ||
+      p.state === 'leap' ||
+      p.state === 'grapple';
     const scared = p.panic || p.state === 'fall' || p.state === 'caught';
     if (eyes.current)
       eyes.current.scale.set(
@@ -99,6 +118,8 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       ohh.current.visible = scared;
       ohh.current.scale.setScalar(1 + Math.sin(now * 9) * 0.15);
     }
+    // The grapple line, up to the crane, while Pip zooms.
+    if (line.current) line.current.visible = p.state === 'grapple';
     if (sweat.current) {
       sweat.current.visible = p.panic && p.state !== 'caught';
       sweat.current.position.y = 0.72 - ((now * 0.8) % 0.25);
@@ -107,6 +128,10 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
 
   return (
     <group ref={root}>
+      <mesh ref={line} position={[0.17, 4.5, 0]} visible={false}>
+        <cylinderGeometry args={[0.015, 0.015, 8, 4]} />
+        <meshBasicMaterial color="#e8f7ff" />
+      </mesh>
       <group ref={body}>
         {/* Legs */}
         {[-0.09, 0.09].map((x) => (

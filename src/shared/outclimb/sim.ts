@@ -244,6 +244,11 @@ export class Tower {
     return this.outcome !== 'running';
   }
 
+  /** Between buildings: the next drop waits for the rooftop transition. */
+  get inTransition(): boolean {
+    return this.transition;
+  }
+
   /** The building Pip is on now. */
   get current(): Building {
     return this.config.buildings[this.building]!;

@@ -10,6 +10,7 @@ import type { SubmitResponse } from '../../shared/api';
 import { dayStars, starTargets, starsFor } from '../../shared/outclimb/bots';
 import {
   CHASERS,
+  ALIEN_INFO,
   CHASER_INFO,
   alienLine,
   dailyConfig,
@@ -23,6 +24,7 @@ import { isMuted, setMuted, unlockAudio } from '../lib/sfx';
 import { useInsets } from '../lib/useInsets';
 import {
   Run,
+  type BuildingInfo,
   type Hud,
   type PieceInfo,
   type Pop,
@@ -53,6 +55,7 @@ const EMPTY_HUD: Hud = {
   dropped: 0,
   lean: 0,
   outcome: 'running',
+  building: 0,
 };
 
 /** Local play mode only: ?chaser=bats picks the chaser. */
@@ -133,6 +136,14 @@ const PopText = ({ pop }: { pop: Pop }) => {
       </div>
     );
   }
+  if (pop.kind === 'grapple')
+    return (
+      <div className="pop-rise text-outline text-center text-5xl font-black leading-none text-cyan-300">
+        GRAPPLE
+        <br />
+        BURST!
+      </div>
+    );
   if (pop.kind === 'miss')
     return (
       <div className="pop-rise text-outline text-3xl font-black text-stone-200">
@@ -155,6 +166,11 @@ export const OutclimbGame = (props: GameProps) => {
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [note, setNote] = useState<string | null>(null);
+  const [buildings, setBuildings] = useState<BuildingInfo[]>([]);
+  /** The latest alien sting ("THE SWARM"), keyed so it re-animates. */
+  const [sting, setSting] = useState<{ id: number; alien: Chaser } | null>(
+    null
+  );
   const [run, setRun] = useState(() =>
     newRun(true, state.dateKey, {
       onPieces: setPieces,
@@ -162,6 +178,7 @@ export const OutclimbGame = (props: GameProps) => {
       onPop: setPop,
     })
   );
+  const shownBuildings = buildings.length ? buildings : run.buildings;
   const [runKey, setRunKey] = useState(0);
   const [muted, setMutedState] = useState(isMuted);
   const runRef = useMemo(() => ({ current: run }), [run]);
@@ -216,6 +233,8 @@ export const OutclimbGame = (props: GameProps) => {
     const next = newRun(asOfficial, state.dateKey, {
       onPieces: setPieces,
       onPop: setPop,
+      onBuildings: setBuildings,
+      onSting: (alien) => setSting({ id: Math.random(), alien }),
       onHud: (h) => {
         setHud(h);
         if (asOfficial && !sent && made && h.outcome !== 'running') {
@@ -226,11 +245,13 @@ export const OutclimbGame = (props: GameProps) => {
     });
     made = next;
     setRun(next);
+    setBuildings(next.buildings);
     setPieces([]);
     setPop(null);
     setHud(EMPTY_HUD);
     setRunKey((k) => k + 1);
     setMode({ kind: 'play', official: asOfficial });
+    next.start();
   };
 
   /** The one control: tap drops; after a practice run, starts another. */
@@ -273,10 +294,12 @@ export const OutclimbGame = (props: GameProps) => {
       if (hurry.current)
         hurry.current.style.display =
           !run.tower.finished && run.danger > FEEL.hurryAt ? '' : 'none';
+      // Between buildings (and before the alien's sting) there's no chase.
+      const calm = run.tower.inTransition || !run.alienShown;
       const behind = run.pip.y - run.chaserY;
       if (below.current)
         below.current.style.display =
-          !run.tower.finished && behind > 6 ? '' : 'none';
+          !run.tower.finished && !calm && behind > 6 ? '' : 'none';
       if (belowText.current)
         belowText.current.textContent = `${behind.toFixed(1)}m`;
       const el = gapText.current;
@@ -285,7 +308,9 @@ export const OutclimbGame = (props: GameProps) => {
         el.textContent =
           run.tower.outcome === 'caught'
             ? 'caught!'
-            : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
+            : calm
+              ? 'on the rooftops…'
+              : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
         el.style.color = gap < FEEL.pipPanicGap ? '#ff6b5b' : '';
       }
       raf = requestAnimationFrame(tick);
@@ -324,6 +349,7 @@ export const OutclimbGame = (props: GameProps) => {
           pieces={pieces}
           nextIndex={hud.dropped}
           chaser={chaser}
+          buildings={shownBuildings}
           runKey={runKey}
           paused={!playing}
           insetTop={insets.top}
@@ -356,6 +382,20 @@ export const OutclimbGame = (props: GameProps) => {
       >
         HURRY!
       </div>
+
+      {playing && sting && !ended && (
+        <div
+          key={sting.id}
+          className="banner-in pointer-events-none absolute inset-x-0 top-[38%] text-center"
+        >
+          <p className="text-outline text-5xl font-black tracking-wide text-white">
+            {ALIEN_INFO[sting.alien].sting}
+          </p>
+          <p className="text-outline-sm text-sm font-bold text-white">
+            {ALIEN_INFO[sting.alien].blurb}
+          </p>
+        </div>
+      )}
 
       <div
         ref={top}
@@ -456,6 +496,7 @@ export const OutclimbGame = (props: GameProps) => {
           </>
         ) : (
           <p className="text-outline-sm text-sm font-bold text-white/90">
+            Building {hud.building + 1}/{run.config.buildings.length} ·{' '}
             {hud.dropped} dropped
           </p>
         )}

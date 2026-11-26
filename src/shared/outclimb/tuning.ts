@@ -135,6 +135,26 @@ export const FEEL = {
   /** Camera push-in at full danger (0.1 = 10% closer). */
   dangerZoom: 0.1,
 
+  // --- Buildings and the rooftop cinematic ---
+  /** Distance between neighbouring buildings' centres, metres. */
+  buildingGap: 9,
+  /** Width of a building's body (its roof is SIM.baseW), metres. */
+  buildingWidth: 4.6,
+  /** Pip's sprint to the roof edge, then the leap to the next roof, ms. */
+  roofRunMs: 550,
+  roofLeapMs: 850,
+  /** The new alien's "THE SWARM" sting, after Pip lands, ms. */
+  stingDelayMs: 250,
+
+  // --- PERFECT: bolt and grapple ---
+  /** A bolt's flight from Pip to the alien, ms. */
+  boltMs: 420,
+  /** Grapple burst: Pip zooms up this far (visual only)... */
+  grappleRise: 3,
+  /** ...over this long, then drops back, ms. */
+  grappleUpMs: 300,
+  grappleDownMs: 450,
+
   // --- Pip ---
   /** Hop from the ledge onto the new top piece, ms. */
   pipHopMs: 300,

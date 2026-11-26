@@ -199,6 +199,29 @@ export const sfx = {
     else burst(0.7, 'bandpass', 300, 0.2, { q: 1.5, sweepTo: 900 });
   },
 
+  /** A new alien arrives: a short, ominous sting. */
+  sting: (alien: 'gloop' | 'brute' | 'swarm' | 'stalker') => {
+    const root = { gloop: 110, brute: 82, swarm: 147, stalker: 98 }[alien];
+    [1, 1.19, 1.5].forEach((r, i) =>
+      tone(root * r, 0.9, 0.09, { type: 'sawtooth', delay: i * 0.05 })
+    );
+    tone(root / 2, 1.1, 0.25, { slideTo: root / 2.2 });
+    burst(0.5, 'lowpass', 600, 0.25);
+  },
+
+  /** A bolt hits the alien. */
+  bonk: () => {
+    tone(1400, 0.08, 0.12, { type: 'square', slideTo: 700 });
+    tone(220, 0.15, 0.25, { slideTo: 110 });
+    burst(0.08, 'highpass', 3000, 0.2);
+  },
+
+  /** Grapple burst (and the leap between roofs): a rising zip. */
+  grapple: () => {
+    tone(300, 0.35, 0.12, { type: 'sawtooth', slideTo: 1400 });
+    burst(0.4, 'bandpass', 800, 0.3, { q: 1, sweepTo: 4000 });
+  },
+
   /** Pip hops. */
   hop: () => tone(380, 0.12, 0.08, { type: 'triangle', slideTo: 760 }),
 

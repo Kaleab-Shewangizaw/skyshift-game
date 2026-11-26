@@ -6,7 +6,8 @@ import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
 import { LOOKS } from './looks';
 import { Pip } from './Pip';
-import type { PieceInfo, Run } from './run';
+import { Backdrop, Bolts, BuildingBody } from './City';
+import type { BuildingInfo, PieceInfo, Run } from './run';
 
 const FOV = 40;
 /** Depth of the pieces toward the camera. */
@@ -71,8 +72,9 @@ const CameraRig = ({
     const sy = Math.cos(t * 53) * s * 0.7;
     // Centre the free area between the HUD bars.
     const shift = ((insetBottom - insetTop) / 2 / size.height) * fullH;
-    cam.position.set(sx, run.camY + sy - shift, dist);
-    cam.lookAt(sx * 0.5, run.camY - shift, 0);
+    const cx = run.craneX;
+    cam.position.set(cx + sx, run.camY + sy - shift, dist);
+    cam.lookAt(cx + sx * 0.5, run.camY - shift, 0);
     if (cam.fov !== FOV) {
       cam.fov = FOV;
       cam.updateProjectionMatrix();
@@ -162,17 +164,18 @@ const Crane = ({
   useFrame(() => {
     const run = runRef.current;
     const h = run.hook();
-    const mastX = -FEEL.viewWidth / 2 - 0.6;
+    const mastX = run.craneX - FEEL.viewWidth / 2 - 0.6;
     if (mast.current) {
       const top = h.pivotY + 0.6;
       mast.current.scale.y = top + 3;
       mast.current.position.set(mastX, (top - 3) / 2, -1.5);
     }
-    jib.current?.position.set(0, h.pivotY + 0.25, 0);
+    jib.current?.position.set(run.craneX, h.pivotY + 0.25, 0);
     if (rope.current) {
-      const len = Math.sqrt(h.x * h.x + (h.pivotY - h.y) ** 2);
+      const dx = h.x - run.craneX;
+      const len = Math.sqrt(dx * dx + (h.pivotY - h.y) ** 2);
       rope.current.scale.y = len;
-      rope.current.position.set(h.x / 2, (h.pivotY + h.y) / 2, 0);
+      rope.current.position.set(run.craneX + dx / 2, (h.pivotY + h.y) / 2, 0);
       rope.current.rotation.z = h.angle;
     }
     hook.current?.position.set(h.x, h.y, 0);
@@ -258,31 +261,6 @@ const DustView = ({ runRef }: { runRef: { current: Run } }) => {
   );
 };
 
-/** Pip's rock: the base, on a tall pillar rising from the ground. */
-const Rock = ({ ground }: { ground: string }) => (
-  <group>
-    <mesh position={[0, -0.3, 0]} receiveShadow castShadow>
-      <boxGeometry args={[SIM.baseW, 0.6, DEPTH + 0.4]} />
-      <meshStandardMaterial color="#8d857a" flatShading />
-    </mesh>
-    <mesh position={[0, -4.3, 0]} receiveShadow>
-      <boxGeometry args={[SIM.baseW * 0.8, 7.4, DEPTH]} />
-      <meshStandardMaterial color="#6b645b" flatShading />
-    </mesh>
-    <mesh position={[0, -8.25, -6]} receiveShadow>
-      <boxGeometry args={[200, 0.5, 30]} />
-      <meshStandardMaterial color={ground} flatShading />
-    </mesh>
-    {/* Height ticks every metre, longer every 5. */}
-    {Array.from({ length: 201 }, (_, m) => (
-      <mesh key={m} position={[FEEL.viewWidth / 2 - 0.4, m, -1]}>
-        <boxGeometry args={[m % 5 === 0 ? 0.6 : 0.25, 0.05, 0.05]} />
-        <meshBasicMaterial color={m % 5 === 0 ? '#ffffff' : '#dbe9f4'} />
-      </mesh>
-    ))}
-  </group>
-);
-
 export type SceneProps = {
   runRef: { current: Run };
   /** The pieces to draw (changes on drops and clean-ups). */
@@ -290,6 +268,8 @@ export type SceneProps = {
   /** Index of the piece on the hook. */
   nextIndex: number;
   chaser: Chaser;
+  /** Buildings reached so far. */
+  buildings: BuildingInfo[];
   /** Changes for each new run, so its pieces mount fresh. */
   runKey: number;
   /** Freeze the run (menus and result cards over the scene). */
@@ -303,6 +283,7 @@ export const Scene = ({
   pieces,
   nextIndex,
   chaser,
+  buildings,
   runKey,
   paused,
   insetTop,
@@ -315,7 +296,7 @@ export const Scene = ({
     style={{ touchAction: 'none' }}
   >
     <color attach="background" args={[LOOKS[chaser].sky]} />
-    <hemisphereLight args={['#ffffff', '#8bb174', 1.15]} />
+    <hemisphereLight args={['#fff4e6', '#5d6470', 1.2]} />
     <directionalLight
       position={[6, 14, 10]}
       intensity={1.7}
@@ -324,8 +305,12 @@ export const Scene = ({
     />
     <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
-    <Rock ground={LOOKS[chaser].ground} />
+    <Backdrop runRef={runRef} />
+    {buildings.map((b) => (
+      <BuildingBody key={`${runKey}:${b.k}`} b={b} />
+    ))}
     <ChaserView runRef={runRef} kind={chaser} />
+    <Bolts runRef={runRef} />
     <Pip runRef={runRef} />
     <Crane runRef={runRef} nextIndex={nextIndex} />
     {pieces.map((p) => (
