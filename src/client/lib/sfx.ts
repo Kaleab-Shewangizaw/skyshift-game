@@ -161,5 +161,47 @@ export const sfx = {
   /** A piece that missed the tower falling away. */
   whoosh: () => burst(0.5, 'bandpass', 1800, 0.25, { q: 1.5, sweepTo: 300 }),
 
+  /** The chaser jumps closer after a lost block. */
+  lunge: (chaser: 'blob' | 'golem' | 'bats' | 'shadow') => {
+    if (chaser === 'blob') {
+      [0, 0.08].forEach((d) => tone(160, 0.2, 0.25, { slideTo: 90, delay: d }));
+      burst(0.3, 'lowpass', 400, 0.35);
+    } else if (chaser === 'golem') {
+      tone(60, 0.5, 0.5, { slideTo: 35 });
+      burst(0.5, 'lowpass', 250, 0.6);
+    } else if (chaser === 'bats') {
+      [0, 0.05, 0.11, 0.16].forEach((d, i) =>
+        tone(2400 + i * 300, 0.06, 0.05, { type: 'square', delay: d })
+      );
+      burst(0.3, 'bandpass', 3000, 0.2, { q: 2 });
+    } else {
+      burst(0.6, 'bandpass', 400, 0.35, { q: 1, sweepTo: 1600 });
+      tone(110, 0.5, 0.2, { type: 'sawtooth', slideTo: 70 });
+    }
+  },
+
+  /** Pip hops. */
+  hop: () => tone(380, 0.12, 0.08, { type: 'triangle', slideTo: 760 }),
+
+  /** Pip cheers on a PERFECT. */
+  cheer: () => {
+    tone(880, 0.08, 0.05, { type: 'triangle' });
+    tone(1175, 0.12, 0.05, { type: 'triangle', delay: 0.07 });
+  },
+
+  /** The chaser got Pip. */
+  caught: () => {
+    [523, 440, 349, 262].forEach((f, i) =>
+      tone(f, 0.3, 0.12, { type: 'triangle', delay: i * 0.16 })
+    );
+  },
+
+  /** Pip escaped: all pieces placed. */
+  escaped: () => {
+    [523, 659, 784, 1047, 1319].forEach((f, i) =>
+      tone(f, 0.35, 0.1, { type: 'triangle', delay: i * 0.09 })
+    );
+  },
+
   click: () => tone(660, 0.05, 0.06, { type: 'triangle' }),
 };

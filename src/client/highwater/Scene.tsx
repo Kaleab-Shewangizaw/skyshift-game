@@ -2,6 +2,10 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type { Group, Mesh, PerspectiveCamera } from 'three';
 import { FEEL, SIM } from '../../shared/highwater/tuning';
+import type { Chaser } from '../../shared/highwater/daily';
+import { ChaserView } from './Chaser';
+import { LOOKS } from './looks';
+import { Pip } from './Pip';
 import type { PieceInfo, Run } from './run';
 
 const FOV = 40;
@@ -164,10 +168,8 @@ const Crane = ({
     if (hanging.current) {
       const ready = run.ready;
       const a = run.arrival;
-      // The next piece slides down the rope into place after each drop.
-      const lift = (1 - a) * (1 - a) * 3;
       hanging.current.visible = !run.tower.finished && (ready || a < 1);
-      hanging.current.position.set(h.x, h.y - 0.35 - SIM.blockH + lift, 0);
+      hanging.current.position.set(h.x, h.y - 0.35 - SIM.blockH, 0);
       hanging.current.rotation.z = -h.angle * 0.6;
     }
   });
@@ -245,15 +247,20 @@ const DustView = ({ runRef }: { runRef: { current: Run } }) => {
   );
 };
 
-const Ground = () => (
+/** Pip's rock: the base, on a tall pillar rising from the ground. */
+const Rock = ({ ground }: { ground: string }) => (
   <group>
     <mesh position={[0, -0.3, 0]} receiveShadow castShadow>
       <boxGeometry args={[SIM.baseW, 0.6, DEPTH + 0.4]} />
-      <meshStandardMaterial color="#9a9184" flatShading />
+      <meshStandardMaterial color="#8d857a" flatShading />
     </mesh>
-    <mesh position={[0, -0.85, -6]} receiveShadow>
+    <mesh position={[0, -4.3, 0]} receiveShadow>
+      <boxGeometry args={[SIM.baseW * 0.8, 7.4, DEPTH]} />
+      <meshStandardMaterial color="#6b645b" flatShading />
+    </mesh>
+    <mesh position={[0, -8.25, -6]} receiveShadow>
       <boxGeometry args={[200, 0.5, 30]} />
-      <meshStandardMaterial color="#8bb174" flatShading />
+      <meshStandardMaterial color={ground} flatShading />
     </mesh>
     {/* Height ticks every metre, longer every 5. */}
     {Array.from({ length: 201 }, (_, m) => (
@@ -271,6 +278,7 @@ export type SceneProps = {
   pieces: PieceInfo[];
   /** Index of the piece on the hook. */
   nextIndex: number;
+  chaser: Chaser;
   /** Changes for each new run, so its pieces mount fresh. */
   runKey: number;
   insetTop: number;
@@ -281,6 +289,7 @@ export const Scene = ({
   runRef,
   pieces,
   nextIndex,
+  chaser,
   runKey,
   insetTop,
   insetBottom,
@@ -291,7 +300,7 @@ export const Scene = ({
     camera={{ fov: FOV, position: [0, 3, 20], near: 0.1, far: 300 }}
     style={{ touchAction: 'none' }}
   >
-    <color attach="background" args={['#9fd3f2']} />
+    <color attach="background" args={[LOOKS[chaser].sky]} />
     <hemisphereLight args={['#ffffff', '#8bb174', 1.15]} />
     <directionalLight
       position={[6, 14, 10]}
@@ -301,7 +310,9 @@ export const Scene = ({
     />
     <Driver runRef={runRef} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
-    <Ground />
+    <Rock ground={LOOKS[chaser].ground} />
+    <ChaserView runRef={runRef} kind={chaser} />
+    <Pip runRef={runRef} />
     <Crane runRef={runRef} nextIndex={nextIndex} />
     {pieces.map((p) => (
       <PieceView key={`${runKey}:${p.index}`} runRef={runRef} piece={p} />

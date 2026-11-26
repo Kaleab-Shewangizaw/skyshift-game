@@ -1,10 +1,15 @@
-import { Tower, makeConfig, type DropEvent } from '../../shared/highwater/sim';
+import type { Chaser, DayConfig } from '../../shared/highwater/daily';
+import {
+  Tower,
+  type DropEvent,
+  type Outcome,
+} from '../../shared/highwater/sim';
 import { FEEL, SIM } from '../../shared/highwater/tuning';
 import { sfx } from '../lib/sfx';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
-// only hears about drops, landings and pops through the listeners.
+// only hears about drops, landings, pops and the end through the listeners.
 
 export type VisState = 'falling' | 'placed' | 'toppling' | 'missed';
 
@@ -29,12 +34,10 @@ export type VisPiece = {
   event: DropEvent;
   /** Run time it landed, s (for squash and stretch). */
   landedAt: number | null;
-  /** Time spent on the ground after falling off, s. */
-  restT: number;
   gone: boolean;
 };
 
-export type Dust = {
+export type Particle = {
   x: number;
   y: number;
   vx: number;
@@ -42,6 +45,33 @@ export type Dust = {
   age: number;
   life: number;
   size: number;
+  /** Gravity on this particle, m/s² (negative floats up). */
+  g: number;
+};
+
+export type PipState =
+  'idle' | 'ledge' | 'hop' | 'fall' | 'cheer' | 'caught' | 'escaped';
+
+/** Pip, the climber. Purely visual: the sim only knows the tower height. */
+export type Pip = {
+  state: PipState;
+  x: number;
+  y: number;
+  /** Which way Pip faces, -1 or 1. */
+  face: number;
+  /** Run time the current state began, s. */
+  since: number;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  /** Seconds of the current move. */
+  dur: number;
+  /** Run time of the last landing, s (for a bounce). */
+  landedAt: number;
+  /** A PERFECT is waiting for Pip to land before the cheer. */
+  cheerNext: boolean;
+  panic: boolean;
 };
 
 export type Pop =
@@ -52,12 +82,12 @@ export type Pop =
 export type Hud = {
   score: number;
   height: number;
-  /** Combo bonus so far, metres. */
+  /** Combo bonus so far, metres (paid if Pip survives). */
   bonus: number;
   combo: number;
   dropped: number;
   lean: number;
-  slowMo: boolean;
+  outcome: Outcome;
 };
 
 /** What React needs to mount a piece's mesh. */
@@ -69,39 +99,66 @@ export type RunListeners = {
   onPop: (pop: Pop) => void;
 };
 
-/** Where the hook's rope hangs from, above the tower top. */
-const pivotAbove = () => FEEL.hookGap + FEEL.ropeLength;
 /** Gap between the hook and the top of the hanging piece. */
 const HANG = 0.35;
 const GONE_BELOW = 14;
-/** Top of the grass, metres (the base's top is 0). */
-const GROUND_Y = -0.6;
+/** How far Pip's feet sit below the top when hanging on the ledge. */
+const LEDGE_DROP = 0.55;
+const PIP_FALL_G = 22;
 
 export class Run {
-  readonly seed: number;
+  readonly config: DayConfig;
+  readonly chaser: Chaser;
   readonly tower: Tower;
   /** Run time, seconds (slows down during slow-mo). */
   time = 0;
   timeScale = 1;
   private slowMoLeft = 0;
   readonly pieces: VisPiece[] = [];
-  readonly dust: Dust[] = [];
+  readonly dust: Particle[] = [];
   shake = 0;
   /** Eased top of the visible tower (the crane and camera follow it). */
   craneTop = 0;
   camY = 2;
+  /** The chaser as drawn: eases toward the sim, so a jump reads as a lunge. */
+  chaserY: number;
+  /** Run time of the chaser's last lunge, s. */
+  lungeAt = -1;
+  /** Jumps the sim already gave the chaser, held back until the block falls. */
+  private heldGain = 0;
+  readonly pip: Pip;
   private creakIn = 0;
   private popId = 0;
+  private endSent = false;
+  /** performance.now() when the run ended, or null while it's running. */
+  endedAt: number | null = null;
   private readonly on: RunListeners;
 
-  constructor(
-    seed: number,
-    on: RunListeners,
-    pieceCount: number | null = null
-  ) {
-    this.seed = seed;
+  constructor(config: DayConfig, on: RunListeners) {
+    this.config = config;
+    this.chaser = config.chaser;
     this.on = on;
-    this.tower = new Tower(makeConfig(seed, pieceCount));
+    this.tower = new Tower(config);
+    this.chaserY = this.tower.chaserY(0);
+    this.pip = {
+      state: 'idle',
+      x: 0,
+      y: 0,
+      face: 1,
+      since: 0,
+      fromX: 0,
+      fromY: 0,
+      toX: 0,
+      toY: 0,
+      dur: 0,
+      landedAt: -1,
+      cheerNext: false,
+      panic: false,
+    };
+  }
+
+  get seed(): number {
+    return this.config.seed;
   }
 
   get clockMs(): number {
@@ -122,10 +179,16 @@ export class Run {
 
   /** Hook position and rope angle (a real pendulum arc around the pivot). */
   hook(): { x: number; y: number; angle: number; pivotY: number } {
-    const x = this.tower.hookX(Math.max(this.clockMs, 0));
-    const pivotY = this.craneTop + pivotAbove();
+    const x = this.tower.finished
+      ? 0
+      : this.tower.hookX(
+          Math.max(this.clockMs, this.tower.nextDropAt - SIM.dropGapMs)
+        );
+    const pivotY = this.craneTop + FEEL.hookGap + FEEL.ropeLength;
     const L = FEEL.ropeLength;
-    const y = pivotY - Math.sqrt(Math.max(0, L * L - x * x));
+    // After a drop, the next piece is lowered in on the rope from above.
+    const lift = (1 - this.arrival) ** 2 * 3;
+    const y = pivotY - Math.sqrt(Math.max(0, L * L - x * x)) + lift;
     return { x, y, angle: Math.asin(Math.max(-1, Math.min(1, x / L))), pivotY };
   }
 
@@ -142,12 +205,21 @@ export class Run {
     );
   }
 
+  /** The top placed piece as drawn (for Pip's ledge). */
+  private visibleTop(): VisPiece | null {
+    let best: VisPiece | null = null;
+    for (const p of this.pieces)
+      if (p.state === 'placed' && (!best || p.y > best.y)) best = p;
+    return best;
+  }
+
   /** Tap: release the piece on the hook. */
   drop(): boolean {
     if (!this.ready) return false;
     const h = this.hook();
     const event = this.tower.drop(this.clockMs);
     if (!event) return false;
+    this.heldGain += event.gain;
     const fromY = h.y - HANG - event.h;
     const fall = Math.max(0.01, fromY - event.y);
     this.pieces.push({
@@ -168,9 +240,9 @@ export class Run {
       fallDur: Math.sqrt((2 * fall) / FEEL.fallGravity),
       event,
       landedAt: null,
-      restT: 0,
       gone: false,
     });
+    this.pipToLedge();
     sfx.release();
     this.emitPieces();
     return true;
@@ -185,6 +257,11 @@ export class Run {
     const dt = realDt * this.timeScale;
     this.time += dt;
     const g = FEEL.fallGravity;
+
+    // The chaser: eases after the sim so its jumps read as lunges.
+    const target = this.tower.chaserY(this.clockMs) - this.heldGain;
+    this.chaserY +=
+      (target - this.chaserY) * Math.min(1, realDt * FEEL.chaserEase);
 
     let cleanup = false;
     for (const p of this.pieces) {
@@ -202,23 +279,9 @@ export class Run {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vr * dt;
-        // Off the edge of the base: crash onto the grass and bounce.
-        const offBase = Math.abs(p.x) > SIM.baseW / 2 + p.w * 0.3;
-        if (offBase && p.y < GROUND_Y) {
-          p.y = GROUND_Y;
-          if (p.vy < -1.5) {
-            if (p.vy < -6) sfx.thud(Math.min(1, -p.vy / 25));
-            p.vy = -p.vy * FEEL.groundBounce;
-          } else p.vy = 0;
-          p.vx *= 0.6;
-          p.vr *= 0.5;
-          p.restT += dt;
-        }
-        if (p.y < this.camY - GONE_BELOW || p.restT > FEEL.debrisLife) {
-          p.gone = true;
-          cleanup = true;
-        }
       }
+      if (p.y < this.camY - GONE_BELOW) p.gone = true;
+      if (p.gone) cleanup = true;
     }
     if (cleanup) {
       const keep = this.pieces.filter((p) => !p.gone);
@@ -227,15 +290,7 @@ export class Run {
       this.emitPieces();
     }
 
-    for (const d of this.dust) {
-      d.age += dt;
-      d.vy -= 3 * dt;
-      d.vx *= 1 - Math.min(1, dt * 3);
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-    }
-    for (let i = this.dust.length - 1; i >= 0; i--)
-      if (this.dust[i]!.age >= this.dust[i]!.life) this.dust.splice(i, 1);
+    stepParticles(this.dust, dt, 3);
 
     // Camera and crane ease toward the visible top; never snap.
     let top = 0;
@@ -246,9 +301,14 @@ export class Run {
     this.camY += (this.craneTop + FEEL.cameraAboveTop - this.camY) * ease;
     this.shake *= Math.exp(-realDt * FEEL.shakeDecay);
 
+    this.updatePip(dt);
+
+    // The chaser caught Pip (it can happen between taps).
+    if (!this.endSent && this.tower.checkCaught(this.clockMs)) this.end();
+
     // Creak while the tower leans hard.
     const lean = Math.abs(this.tower.lean);
-    if (lean > FEEL.leanWarn) {
+    if (!this.tower.finished && lean > FEEL.leanWarn) {
       this.creakIn -= realDt;
       if (this.creakIn <= 0) {
         sfx.creak();
@@ -258,9 +318,118 @@ export class Run {
     }
   }
 
+  // ---------------------------------------------------------------------
+  // Pip
+  // ---------------------------------------------------------------------
+
+  private pipMove(state: PipState, toX: number, toY: number, dur: number) {
+    const p = this.pip;
+    p.state = state;
+    p.since = this.time;
+    p.fromX = p.x;
+    p.fromY = p.y;
+    p.toX = toX;
+    p.toY = toY;
+    p.dur = dur;
+    if (toX !== p.x) p.face = toX > p.x ? 1 : -1;
+  }
+
+  /** A piece is coming: duck to the ledge, away from the chaser. */
+  private pipToLedge() {
+    const p = this.pip;
+    if (p.state === 'caught' || p.state === 'escaped') return;
+    const top = this.visibleTop();
+    const cx = top ? top.x : 0;
+    const halfW = top ? top.w / 2 : SIM.baseW / 2;
+    const topY = top ? top.y + top.h : 0;
+    // Always the right-hand ledge: the chaser climbs the left face.
+    const side = 1;
+    this.pipMove('ledge', cx + side * (halfW + 0.12), topY - LEDGE_DROP, 0.14);
+    p.face = -side;
+  }
+
+  /** Something landed (or fell off): get Pip onto the top again. */
+  private pipToTop(e: DropEvent, perfect: boolean) {
+    const p = this.pip;
+    if (p.state === 'caught' || p.state === 'escaped') return;
+    const falls = e.height < p.y - 0.2;
+    p.cheerNext = perfect;
+    if (falls) {
+      // The ground went from under Pip: slip and drop to what's left.
+      this.pipMove('fall', e.topX, e.height, 0);
+    } else {
+      this.pipMove('hop', e.topX, e.height, FEEL.pipHopMs / 1000);
+      sfx.hop();
+    }
+  }
+
+  private updatePip(dt: number) {
+    const p = this.pip;
+    const t = this.time - p.since;
+    if (p.state === 'ledge') {
+      const k = Math.min(1, t / p.dur);
+      p.x = p.fromX + (p.toX - p.fromX) * k;
+      p.y = p.fromY + (p.toY - p.fromY) * k;
+    } else if (p.state === 'hop') {
+      const k = Math.min(1, t / p.dur);
+      p.x = p.fromX + (p.toX - p.fromX) * k;
+      // A quadratic arc whose peak is 0.6 m over the higher end.
+      const apex = Math.max(p.fromY, p.toY) + 0.6;
+      const ctrl = 2 * apex - (p.fromY + p.toY) / 2;
+      p.y =
+        (1 - k) * (1 - k) * p.fromY + 2 * (1 - k) * k * ctrl + k * k * p.toY;
+      if (k >= 1) this.pipLand();
+    } else if (p.state === 'fall') {
+      p.x += (p.toX - p.x) * Math.min(1, dt * 6);
+      p.y -= PIP_FALL_G * t * dt;
+      if (p.y <= p.toY) {
+        p.y = p.toY;
+        this.pipLand();
+      }
+    } else if (p.state === 'cheer') {
+      if (t > 0.55) p.state = 'idle';
+    } else if (p.state === 'caught') {
+      // Grabbed: Pip is dragged down a little.
+      p.y = p.toY - Math.min(0.6, t * 0.5);
+    }
+    if (p.state === 'idle' || p.state === 'cheer') {
+      // Stand on the top piece as it sways.
+      const top = this.visibleTop();
+      if (top) {
+        p.x = top.x;
+        p.y = top.y + top.h;
+      }
+    }
+    p.panic =
+      p.state !== 'escaped' &&
+      (p.state === 'caught' ||
+        Math.abs(this.tower.lean) > FEEL.leanWarn ||
+        p.y - this.chaserY < FEEL.pipPanicGap);
+  }
+
+  private pipLand() {
+    const p = this.pip;
+    p.x = p.toX;
+    p.y = p.toY;
+    p.landedAt = this.time;
+    p.since = this.time;
+    if (this.tower.outcome === 'survived') {
+      p.state = 'escaped';
+      return;
+    }
+    if (p.cheerNext) {
+      p.state = 'cheer';
+      p.cheerNext = false;
+      sfx.cheer();
+    } else p.state = 'idle';
+  }
+
+  // ---------------------------------------------------------------------
+
   private land(p: VisPiece): void {
     const e = p.event;
     p.fallT = p.fallDur;
+    if (e.gain > 0) this.lunge(e.gain);
     if (e.result === 'miss') {
       p.state = 'missed';
       const dir = Math.sign(e.offset) || 1;
@@ -269,7 +438,8 @@ export class Run {
       p.vr = -dir * 4;
       sfx.whoosh();
       this.pop({ id: ++this.popId, kind: 'miss' });
-      this.emitHud();
+      this.pipToTop(e, false);
+      this.afterLanding(e);
       return;
     }
     p.state = 'placed';
@@ -287,7 +457,38 @@ export class Run {
       if (e.combo >= FEEL.slowMoCombo) this.slowMoLeft = FEEL.slowMoMs;
     }
     if (e.toppled.length) this.topple(e.toppled, e.toppleDir);
+    this.pipToTop(e, e.result === 'perfect');
+    this.afterLanding(e);
+  }
+
+  private afterLanding(e: DropEvent) {
     this.emitHud();
+    if (e.outcome !== 'running') this.end();
+  }
+
+  private end() {
+    if (this.endSent) return;
+    this.endSent = true;
+    this.endedAt = performance.now();
+    const p = this.pip;
+    if (this.tower.outcome === 'caught') {
+      p.state = 'caught';
+      p.since = this.time;
+      p.toY = p.y;
+      sfx.caught();
+      this.shake += 0.4;
+    } else {
+      sfx.escaped();
+    }
+    this.emitHud();
+  }
+
+  /** Lost blocks: the chaser jumps closer now. */
+  private lunge(gain: number): void {
+    this.heldGain = Math.max(0, this.heldGain - gain);
+    this.lungeAt = this.time;
+    sfx.lunge(this.chaser);
+    this.shake += 0.12;
   }
 
   private topple(indices: number[], dir: number): void {
@@ -318,6 +519,7 @@ export class Run {
         age: 0,
         life: 0.45 + Math.random() * 0.4,
         size: 0.1 + Math.random() * 0.14,
+        g: 3,
       });
     }
   }
@@ -333,19 +535,10 @@ export class Run {
   }
 
   private emitHud(): void {
-    const t = this.tower;
-    this.on.onHud({
-      score: t.score,
-      height: t.height,
-      bonus: t.bonus,
-      combo: t.combo,
-      dropped: t.dropped,
-      lean: t.lean,
-      slowMo: this.slowMoLeft > 0,
-    });
+    this.on.onHud(this.hud());
   }
 
-  /** The current HUD values, for the first render. */
+  /** The current HUD values. */
   hud(): Hud {
     const t = this.tower;
     return {
@@ -355,7 +548,20 @@ export class Run {
       combo: t.combo,
       dropped: t.dropped,
       lean: t.lean,
-      slowMo: false,
+      outcome: t.outcome,
     };
   }
 }
+
+/** Move particles; drag slows dust, `g` is per particle. */
+const stepParticles = (list: Particle[], dt: number, drag: number) => {
+  for (const d of list) {
+    d.age += dt;
+    d.vy -= d.g * dt;
+    if (drag) d.vx *= 1 - Math.min(1, dt * drag);
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+  }
+  for (let i = list.length - 1; i >= 0; i--)
+    if (list[i]!.age >= list[i]!.life) list.splice(i, 1);
+};

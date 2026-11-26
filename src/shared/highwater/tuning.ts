@@ -35,15 +35,22 @@ export const SIM = {
   /** Pieces in an official run. */
   officialPieces: 25,
 
-  // --- The flood (water, lava, goo or fog) ---
+  // --- The chaser (a different one each day) ---
   /** Where it starts, metres (the top of Pip's rock is 0). */
-  floodStart: -2.5,
-  /** It can never be knocked back below this, metres. */
-  floodFloor: -6,
-  /** How fast it rises, metres per second, by threat. */
-  riseRate: { water: 0.3, lava: 0.26, goo: 0.34, fog: 0.3 },
-  /** Knockback per unit of mass that falls in, metres (a block weighs 1.6). */
-  knockPerMass: 0.55,
+  chaserStart: -3,
+  /** How far it jumps closer for every block you lose (miss or topple), metres. */
+  chaserGainPerBlock: 1.0,
+  /** How each chaser climbs. Rates are metres per second. */
+  chasers: {
+    /** Steady. */
+    blob: { rate: 0.3 },
+    /** Holds still, then leaps a whole period's climb at once. */
+    golem: { rate: 0.28, leapEveryMs: 2600, leapMs: 350 },
+    /** Fast, and flutters up and down by `jitter` metres. */
+    bats: { rate: 0.34, jitter: 0.35, jitterPeriodMs: 1300 },
+    /** Starts slow after each drop, speeds up by `extra` over `rampMs`. */
+    shadow: { rate: 0.18, extra: 0.42, rampMs: 3000 },
+  },
   /** Extra metres for surviving all the pieces (combo bonus counts too). */
   survivalBonus: 5,
 } as const;
@@ -65,10 +72,14 @@ export const FEEL = {
   /** Dust particles per landing. */
   dustCount: 12,
 
-  /** Bounciness of pieces hitting the ground (0 = dead, 1 = rubber). */
-  groundBounce: 0.35,
-  /** How long knocked-off pieces lie on the ground before clearing, s. */
-  debrisLife: 4,
+  /** How fast the drawn chaser catches up with where it really is, 1/s. */
+  chaserEase: 9,
+
+  // --- Pip ---
+  /** Hop from the ledge onto the new top piece, ms. */
+  pipHopMs: 300,
+  /** Pip panics when the chaser is this close below, metres. */
+  pipPanicGap: 1.6,
 
   // --- Camera ---
   /** Camera follow speed; higher = snappier (1/s). */

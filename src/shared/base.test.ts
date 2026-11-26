@@ -20,7 +20,7 @@ void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-12-05'), 11);
   assert.equal(
     postTitle('highwater', '2026-11-25'),
-    'Highwater · Day 1 · 🔥 Lava Day'
+    'Highwater · Day 1 · 👤 Shadow Day'
   );
 });
 
@@ -82,6 +82,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Highwater · Day 1 · 🔥 lava · Pip climbed 52m · survived · #4'
+    'Highwater · Day 1 · 👤 shadow · Pip climbed 52m · survived · #4'
   );
 });

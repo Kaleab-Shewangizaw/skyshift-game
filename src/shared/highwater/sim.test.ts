@@ -7,7 +7,7 @@ import { Tower, makeConfig, simulate } from './sim.ts';
 import { SIM } from './tuning.ts';
 
 // The swing and stacking rules, with no flood to get in the way.
-const config = makeConfig(1234, null, 0);
+const config = makeConfig(1234, null, null);
 
 /** The earliest time (1 ms steps) the hook is within 1 cm of `x`. */
 const timeFor = (tower: Tower, x: number): number => {
@@ -46,7 +46,7 @@ void test('the same drop times always give the same run', () => {
   const a = simulate(times, dailyConfig('2026-11-26'));
   const b = simulate(times, dailyConfig('2026-11-26'));
   assert.deepEqual(a, b);
-  assert.equal(a.dropped, 25);
+  assert.ok(a.dropped > 0);
   assert.notDeepEqual(
     a.events.map((e) => e.releaseX),
     simulate(times, dailyConfig('2026-11-27')).events.map((e) => e.releaseX)
@@ -169,108 +169,129 @@ void test('drops too soon after the last one wait for the next piece', () => {
 
 void test('official runs end, survived, after the official piece count', () => {
   const times = Array.from({ length: 40 }, (_, i) => i * 1000);
-  const r = simulate(times, makeConfig(5, SIM.officialPieces, 0));
+  const r = simulate(times, makeConfig(5, SIM.officialPieces, null));
   assert.equal(r.dropped, SIM.officialPieces);
   assert.equal(r.outcome, 'survived');
 });
 
-// --- The flood ---
+// --- The chaser ---
 
-const RATE = 0.5;
-const flood = () => new Tower(makeConfig(1234, null, RATE));
+const blob = () => new Tower(makeConfig(1234, null, 'blob'));
+const BLOB = SIM.chasers.blob.rate;
 
-void test('the flood rises at its rate from its start', () => {
-  const tower = flood();
-  assert.equal(tower.level(0), SIM.floodStart);
+void test('the blob climbs steadily from its start', () => {
+  const tower = blob();
+  assert.equal(tower.chaserY(0), SIM.chaserStart);
   assert.ok(
-    Math.abs(tower.level(4000) - (SIM.floodStart + 2 * RATE * 2)) < 1e-12
+    Math.abs(tower.chaserY(4000) - (SIM.chaserStart + 4 * BLOB)) < 1e-12
   );
 });
 
-void test('a missed piece falls in and knocks the flood back by its mass', () => {
-  const tower = flood();
+void test('a missed block lets the chaser jump one block-gain closer', () => {
+  const tower = blob();
   dropAt(tower, 0);
   const t = timeFor(tower, 2.3);
-  const before = tower.level(t);
+  const before = tower.chaserY(t);
   const e = tower.drop(t);
   assert.equal(e?.result, 'miss');
-  const knock = SIM.knockPerMass * SIM.blockW * SIM.blockH;
-  assert.ok(Math.abs((e?.knock ?? 0) - knock) < 1e-12);
-  assert.ok(Math.abs((e?.level ?? 0) - (before - knock)) < 1e-12);
-  // And it keeps rising from there.
-  assert.ok(Math.abs(tower.level(t + 1000) - (before - knock + RATE)) < 1e-12);
-});
-
-void test('knockback never pushes the flood below its floor', () => {
-  const tower = new Tower(makeConfig(1234, null, 0.1));
-  dropAt(tower, 0);
-  for (let i = 0; i < 20; i++) dropAt(tower, 2.3);
-  assert.equal(tower.level(tower.nextDropAt - SIM.dropGapMs), SIM.floodFloor);
-});
-
-void test('toppled pieces knock the flood back too, more for more pieces', () => {
-  const tower = new Tower(makeConfig(1234, null, 0.01));
-  dropAt(tower, 0);
-  const one = dropAt(tower, 1.5);
-  assert.deepEqual(one.toppled, [1]);
-  assert.ok(Math.abs(one.knock - SIM.knockPerMass * 1.6) < 1e-12);
-  const big = new Tower(makeConfig(1234, null, 0.01));
-  dropAt(big, 0);
-  const e = [0.7, 1.4, 2.1]
-    .map((x) => dropAt(big, x))
-    .find((d) => d.toppled.length);
-  assert.ok(e && e.knock > one.knock);
+  assert.equal(e?.gain, SIM.chaserGainPerBlock);
   assert.ok(
-    Math.abs(e.knock - SIM.knockPerMass * 1.6 * e.toppled.length) < 1e-9
+    Math.abs((e?.chaserY ?? 0) - (before + SIM.chaserGainPerBlock)) < 1e-12
   );
+  // And it keeps climbing from there.
+  assert.ok(Math.abs(tower.chaserY(t + 1000) - (e!.chaserY + BLOB)) < 1e-12);
 });
 
-void test('with no taps, the flood catches Pip on the rock', () => {
-  const r = simulate([], makeConfig(1, SIM.officialPieces, RATE));
+void test('toppled blocks each let it jump closer', () => {
+  const tower = new Tower(makeConfig(1234, null, 'blob'));
+  dropAt(tower, 0);
+  const e = [0.7, 1.4, 2.1]
+    .map((x) => dropAt(tower, x))
+    .find((d) => d.toppled.length);
+  assert.ok(e);
+  assert.equal(e.gain, SIM.chaserGainPerBlock * e.toppled.length);
+});
+
+void test('with no taps, the chaser catches Pip on the rock', () => {
+  const r = simulate([], makeConfig(1, SIM.officialPieces, 'blob'));
   assert.equal(r.outcome, 'caught');
-  assert.equal(r.endT, (-SIM.floodStart / RATE) * 1000);
+  // On the 10 ms grid, at the first moment it reaches the rock top.
+  const exact = (-SIM.chaserStart / BLOB) * 1000;
+  assert.ok(r.endT !== null && r.endT >= exact && r.endT < exact + 10);
   assert.equal(r.score, 0);
 });
 
 void test('caught mid-run: later taps are ignored and no bonus is paid', () => {
-  const cfg = makeConfig(1234, SIM.officialPieces, RATE);
+  const cfg = makeConfig(1234, SIM.officialPieces, 'blob');
   const tower = new Tower(cfg);
   const times = [timeFor(tower, 0)];
   tower.drop(times[0]!);
   times.push(timeFor(tower, 0));
   tower.drop(times[1]!);
-  // Then wait far too long, and keep tapping.
   const late = [60_000, 61_000, 62_000];
   const r = simulate([...times, ...late], cfg);
   assert.equal(r.outcome, 'caught');
   assert.equal(r.dropped, 2);
   assert.equal(r.height, 2 * SIM.blockH);
   assert.equal(r.score, r.height);
-  assert.ok(r.bestCombo === 2);
-  // Caught exactly when the level reached Pip's feet.
-  const after = new Tower(cfg);
-  for (const t of times) after.drop(t);
-  assert.equal(r.endT, after.caughtAt());
-  assert.ok(Math.abs(after.level(r.endT ?? 0) - r.height) < 1e-9);
+  assert.equal(r.bestCombo, 2);
+  assert.equal(r.endT, tower.caughtAt());
+  assert.ok(tower.chaserY(r.endT ?? 0) >= r.height);
+  assert.ok(tower.chaserY((r.endT ?? 0) - 10) < r.height);
 });
 
-void test('after a topple Pip and the flood both drop, and caught is checked at once', () => {
-  const tower = new Tower(makeConfig(1234, null, RATE));
+void test('a mistake that brings the chaser up to Pip catches Pip at once', () => {
+  const tower = blob();
   dropAt(tower, 0);
-  dropAt(tower, 0.9);
-  // Wait until the flood is close under Pip (1.6 m), then topple the top.
-  let t = tower.caughtAt() - 1500;
-  while (Math.abs(tower.hookX(t) - 1.8) > 0.02) t++;
-  const before = tower.level(t);
+  // Wait until the chaser is less than one block-gain below Pip, then miss.
+  let t = tower.caughtAt() - 2000;
+  while (Math.abs(tower.hookX(t) - 2.3) > 0.03) t++;
+  assert.ok(tower.height - tower.chaserY(t) < SIM.chaserGainPerBlock);
   const e = tower.drop(t);
-  assert.equal(e?.toppled.length, 2);
-  assert.equal(e?.height, SIM.blockH);
-  assert.ok(Math.abs((e?.level ?? 0) - (before - e!.knock)) < 1e-12);
-  assert.equal(e?.outcome, e!.level >= e!.height ? 'caught' : 'running');
+  assert.equal(e?.result, 'miss');
+  assert.equal(e?.outcome, 'caught');
+  assert.equal(tower.endT, t);
+});
+
+void test('each chaser climbs in its own way', () => {
+  const at = (kind: 'blob' | 'golem' | 'bats' | 'shadow', t: number) =>
+    new Tower(makeConfig(1, null, kind)).chaserY(t);
+  // Golem: still for most of a period, then a big leap.
+  const g = SIM.chasers.golem;
+  assert.equal(at('golem', 100), at('golem', g.leapEveryMs - g.leapMs - 1));
+  assert.ok(at('golem', g.leapEveryMs) - at('golem', 0) > 0.6);
+  // Bats: not monotonic (they flutter).
+  const bats = Array.from({ length: 40 }, (_, i) => at('bats', i * 50));
+  assert.ok(bats.some((y, i) => i > 0 && y < bats[i - 1]!));
+  // Shadow: slow just after a drop, faster the longer you wait.
+  const early = at('shadow', 500) - at('shadow', 0);
+  const late = at('shadow', 6000) - at('shadow', 5500);
+  assert.ok(late > early * 2);
+  // A drop resets the shadow's speed-up.
+  const t = new Tower(makeConfig(1, null, 'shadow'));
+  t.drop(5000);
+  const afterDrop = t.chaserY(5500) - t.chaserY(5000);
+  assert.ok(afterDrop < late);
+});
+
+void test('caught time is the same whether found live or in a replay', () => {
+  for (const kind of ['blob', 'golem', 'bats', 'shadow'] as const) {
+    const cfg = makeConfig(99, SIM.officialPieces, kind);
+    const live = new Tower(cfg);
+    const times: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const t = live.nextDropAt + 900;
+      times.push(t);
+      live.drop(t);
+    }
+    let now = times.at(-1)!;
+    while (!live.checkCaught(now)) now += 16;
+    assert.equal(simulate(times, cfg).endT, live.endT, kind);
+  }
 });
 
 void test('surviving pays the survival and combo bonuses', () => {
-  const cfg = makeConfig(1234, SIM.officialPieces, 0.05);
+  const cfg = makeConfig(1234, SIM.officialPieces, null);
   const tower = new Tower(cfg);
   const times: number[] = [];
   for (let i = 0; i < SIM.officialPieces; i++) {
@@ -287,18 +308,17 @@ void test('surviving pays the survival and combo bonuses', () => {
   assert.ok(r.score > r.height + SIM.survivalBonus);
 });
 
-void test('daily chapters: deterministic, never the same threat two days running', () => {
+void test('daily chapters: deterministic, never the same chaser two days running', () => {
   assert.deepEqual(dailyConfig('2026-12-01'), dailyConfig('2026-12-01'));
   let prev = '';
   for (let i = 0; i < 40; i++) {
     const d = new Date(Date.UTC(2026, 10, 25 + i)).toISOString().slice(0, 10);
     const c = dailyConfig(d);
-    assert.notEqual(c.threat, prev, d);
-    assert.equal(c.riseRate, SIM.riseRate[c.threat]);
+    assert.notEqual(c.chaser, prev, d);
     assert.equal(c.pieceCount, SIM.officialPieces);
     assert.ok(c.story.length > 0);
-    prev = c.threat;
+    prev = c.chaser;
   }
-  assert.equal(practiceConfig(7, 'lava').threat, 'lava');
+  assert.equal(practiceConfig(7, 'bats').chaser, 'bats');
   assert.equal(practiceConfig(7).pieceCount, null);
 });

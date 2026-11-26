@@ -1,4 +1,5 @@
 import { makeRng } from '../rng.ts';
+import { climbed, wobble, type Chaser } from './chasers.ts';
 import { detSin } from './detmath.ts';
 import { SIM } from './tuning.ts';
 
@@ -15,11 +16,11 @@ import { SIM } from './tuning.ts';
 // everything above a piece is past that piece's edge, everything above it
 // topples off and is lost. The worst level's ratio is the tower's lean.
 //
-// Pip stands on top of the tower. A flood rises at a constant rate; every
-// piece that falls in (a miss or a topple) knocks it back by its mass. The
-// run ends when all the pieces are placed (survived) or the flood reaches
-// Pip's feet (caught). Being caught is worked out from time alone, so it
-// happens even if the player stops tapping.
+// Pip stands on top of the tower. A chaser climbs after Pip, each in its own
+// gait (see chasers.ts); every block the player loses (a miss or a topple)
+// lets it jump closer. The run ends when all the pieces are placed
+// (survived) or the chaser reaches Pip (caught). Being caught is worked out
+// from time alone, so it happens even if the player stops tapping.
 
 export type SimConfig = {
   /** Varies the swing's starting point (practice runs use a random seed). */
@@ -28,20 +29,20 @@ export type SimConfig = {
   pieceCount: number | null;
   swingAmp: number;
   swingPeriodMs: number;
-  /** Flood rise, metres per second (0 = no flood, for tests). */
-  riseRate: number;
+  /** Who's chasing Pip; null = nobody (for tests). */
+  chaser: Chaser | null;
 };
 
 export const makeConfig = (
   seed: number,
   pieceCount: number | null,
-  riseRate: number = SIM.riseRate.water
+  chaser: Chaser | null = 'blob'
 ): SimConfig => ({
   seed,
   pieceCount,
   swingAmp: SIM.swingAmp,
   swingPeriodMs: SIM.swingPeriodMs,
-  riseRate,
+  chaser,
 });
 
 export type Placed = {
@@ -84,10 +85,12 @@ export type DropEvent = {
   lean: number;
   /** Tower height = Pip's height after this drop. */
   height: number;
-  /** How far everything that fell in pushed the flood down, metres. */
-  knock: number;
-  /** Flood level right after this drop, metres. */
-  level: number;
+  /** Centre x of the top piece after this drop (where Pip stands). */
+  topX: number;
+  /** How far the chaser jumped closer because of lost blocks, metres. */
+  gain: number;
+  /** Chaser height right after this drop, metres. */
+  chaserY: number;
   outcome: Outcome;
 };
 
@@ -101,12 +104,15 @@ export type SimResult = {
   standing: number;
   dropped: number;
   outcome: Outcome;
-  /** When the run ended, ms (caught: the moment the flood reached Pip). */
+  /** When the run ended, ms (caught: the moment the chaser reached Pip). */
   endT: number | null;
 };
 
 /** The rock Pip starts on, as a support level. */
 const BASE = { x: 0, w: SIM.baseW };
+
+/** How far ahead caughtAt() looks, ms. */
+const CATCH_HORIZON_MS = 20 * 60 * 1000;
 
 /**
  * Worst support ratio in the tower: for each level (the base, then each
@@ -152,9 +158,11 @@ export class Tower {
   /** Swing phase at lastT, and angular speed since then (rad/ms). */
   private phase: number;
   private omega: number;
-  /** Flood level at floodT. */
-  private floodAt: number = SIM.floodStart;
-  private floodT = 0;
+  /** Chaser height at chaserT, not counting its wobble. */
+  private chaserBase: number = SIM.chaserStart;
+  private chaserT = 0;
+  /** Cached result of caughtAt() until the next drop. */
+  private caughtCache: number | null = null;
 
   constructor(config: SimConfig) {
     this.config = config;
@@ -188,30 +196,50 @@ export class Tower {
     return this.lastT === null ? 0 : this.lastT + SIM.dropGapMs;
   }
 
-  /** Flood level at time t (t >= the last drop), metres. */
-  level(t: number): number {
+  /** Chaser height at time t (t >= the last drop), metres. */
+  chaserY(t: number): number {
+    const kind = this.config.chaser;
+    if (kind === null) return SIM.chaserStart;
     if (this.endT !== null) t = Math.min(t, this.endT);
-    return this.floodAt + (this.config.riseRate * (t - this.floodT)) / 1000;
+    const last = this.lastT ?? 0;
+    return (
+      this.chaserBase + climbed(kind, this.chaserT, t, last) + wobble(kind, t)
+    );
   }
 
-  /** When the flood will reach Pip if nothing changes, ms (Infinity if never). */
+  /**
+   * When the chaser reaches Pip if nothing changes, ms (Infinity if never).
+   * Found on a 10 ms grid, so it's exact and the same everywhere.
+   */
   caughtAt(): number {
-    const gap = this.height - this.floodAt;
-    if (gap <= 0) return this.floodT;
-    if (this.config.riseRate <= 0) return Infinity;
-    return this.floodT + (gap * 1000) / this.config.riseRate;
+    if (this.caughtCache !== null) return this.caughtCache;
+    let found = Infinity;
+    if (this.config.chaser !== null) {
+      const pip = this.height;
+      const from = this.chaserT;
+      if (this.chaserY(from) >= pip) found = from;
+      else
+        for (
+          let t = Math.ceil(from / 10) * 10;
+          t <= from + CATCH_HORIZON_MS;
+          t += 10
+        )
+          if (this.chaserY(t) >= pip) {
+            found = t;
+            break;
+          }
+    }
+    this.caughtCache = found;
+    return found;
   }
 
-  /** Mark the run caught if the flood has reached Pip by time t. */
+  /** Mark the run caught if the chaser has reached Pip by time t. */
   checkCaught(t: number): boolean {
     if (this.outcome !== 'running') return this.outcome === 'caught';
     const c = this.caughtAt();
     if (c === Infinity || c > t) return false;
     this.outcome = 'caught';
     this.endT = c;
-    // Lock the level where it caught Pip.
-    this.floodAt = this.level(c);
-    this.floodT = c;
     return true;
   }
 
@@ -230,7 +258,7 @@ export class Tower {
   drop(requestedT: number): DropEvent | null {
     if (this.finished) return null;
     const t = Math.max(requestedT, this.nextDropAt);
-    // Too late: the flood got Pip before this tap.
+    // Too late: the chaser got Pip before this tap.
     if (this.checkCaught(t)) return null;
     const releaseX = this.hookX(t);
     const { w, h } = this.nextPiece();
@@ -244,6 +272,7 @@ export class Tower {
       this.config.swingPeriodMs * (1 - SIM.swingSpeedupPerPiece * (index + 1))
     );
     this.omega = (2 * Math.PI) / period;
+    const prevDrop = this.lastT ?? 0;
     this.lastT = t;
 
     const top = this.stack[this.stack.length - 1];
@@ -262,10 +291,10 @@ export class Tower {
 
     let toppled: number[] = [];
     let toppleDir = 0;
-    let lostMass = 0;
+    let lostBlocks = 0;
     if (result === 'miss') {
       this.combo = 0;
-      lostMass = w * h;
+      lostBlocks = 1;
     } else {
       this.stack.push({ index, x, y, w, h, mass: w * h });
       if (result === 'perfect') {
@@ -276,7 +305,7 @@ export class Tower {
       // Topple from the lowest failing level until what's left stands.
       for (let s = stability(this.stack); s.failAt !== null;) {
         const gone = this.stack.splice(s.failAt + 1);
-        for (const p of gone) lostMass += p.mass;
+        lostBlocks += gone.length;
         toppled = [...gone.map((p) => p.index).reverse(), ...toppled];
         if (toppleDir === 0) toppleDir = s.lean < 0 ? -1 : 1;
         s = stability(this.stack);
@@ -285,11 +314,14 @@ export class Tower {
     }
     this.lean = stability(this.stack).lean;
 
-    // Everything that fell in pushes the flood back.
-    const knock = SIM.knockPerMass * lostMass;
-    this.floodAt = Math.max(SIM.floodFloor, this.level(t) - knock);
-    this.floodT = t;
-    // A topple can drop Pip straight into it.
+    // Every lost block lets the chaser jump closer.
+    const gain = SIM.chaserGainPerBlock * lostBlocks;
+    const kind = this.config.chaser;
+    if (kind !== null)
+      this.chaserBase += climbed(kind, this.chaserT, t, prevDrop) + gain;
+    this.chaserT = t;
+    this.caughtCache = null;
+    // A jump (or a topple dropping Pip) can mean it has Pip right now.
     this.checkCaught(t);
     if (
       this.outcome === 'running' &&
@@ -322,8 +354,9 @@ export class Tower {
       toppleDir,
       lean: this.lean,
       height: this.height,
-      knock,
-      level: this.floodAt,
+      topX: this.stack[this.stack.length - 1]?.x ?? 0,
+      gain: kind === null ? 0 : gain,
+      chaserY: this.chaserY(t),
       outcome: this.outcome,
     };
     this.events.push(event);
@@ -346,7 +379,7 @@ export class Tower {
 
 /**
  * Play a whole run from its drop times (ms since the run started). If the
- * taps run out before the end, the flood keeps rising until it catches Pip.
+ * taps run out before the end, the chaser keeps climbing until it catches Pip.
  */
 export const simulate = (
   dropTimes: readonly number[],

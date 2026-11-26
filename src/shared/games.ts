@@ -11,12 +11,12 @@ export const GAME_NAMES: Record<GameId, string> = {
 };
 
 export const GAME_TAGLINES: Record<GameId, string> = {
-  highwater: 'The flood is rising. Stack blocks so Pip can climb out.',
+  highwater: 'Something is climbing after Pip. Stack blocks, fast and true.',
 };
 
-/** "Highwater · Day 9 · 🔥 Lava Day" */
+/** "Highwater · Day 9 · 🦇 Bat Day" */
 export const postTitle = (game: GameId, dateKey: string): string =>
-  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${chapterLabel(dailyConfig(dateKey).threat)}`;
+  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${chapterLabel(dailyConfig(dateKey).chaser)}`;
 
 /** Stored as the post's postData when the post is created. */
 export type PostMeta = { game: GameId; dateKey: string };
