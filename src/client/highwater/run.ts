@@ -1,5 +1,5 @@
-import { Tower, makeConfig, type DropEvent } from '../../shared/tallorder/sim';
-import { FEEL, SIM } from '../../shared/tallorder/tuning';
+import { Tower, makeConfig, type DropEvent } from '../../shared/highwater/sim';
+import { FEEL, SIM } from '../../shared/highwater/tuning';
 import { sfx } from '../lib/sfx';
 
 // One run's live state: the sim plus everything the player sees. Kept out of

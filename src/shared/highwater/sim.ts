@@ -2,7 +2,7 @@ import { hashString, makeRng } from '../rng.ts';
 import { detSin } from './detmath.ts';
 import { SIM } from './tuning.ts';
 
-// Tall Order's rules. Pure and deterministic, no physics engine: the server
+// Highwater's rules. Pure and deterministic, no physics engine: the server
 // re-runs `simulate` on the submitted drop times to score official runs.
 //
 // The crane swings the hook on a pendulum that is a function of time only.
@@ -36,7 +36,7 @@ export const makeConfig = (
 
 /** Placeholder official config until the daily configs land (phase 2). */
 export const officialConfig = (dateKey: string): SimConfig =>
-  makeConfig(hashString(`tallorder:${dateKey}`), SIM.officialPieces);
+  makeConfig(hashString(`highwater:${dateKey}`), SIM.officialPieces);
 
 export type Placed = {
   /** Drop index of this piece. */

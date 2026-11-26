@@ -19,9 +19,9 @@ import {
 const LOCAL = import.meta.env.VITE_LOCAL_DEMO === '1';
 
 // The game (and its three.js scene) loads after the first paint.
-const TallOrderGame = lazy(() =>
-  import('../tallorder/TallOrderGame').then((m) => ({
-    default: m.TallOrderGame,
+const HighwaterGame = lazy(() =>
+  import('../highwater/HighwaterGame').then((m) => ({
+    default: m.HighwaterGame,
   }))
 );
 
@@ -70,7 +70,7 @@ export const App = () => {
         </button>
       )}
       <Suspense fallback={<Center>Loading {GAME_NAMES[state.game]}…</Center>}>
-        <TallOrderGame {...props} />
+        <HighwaterGame {...props} />
       </Suspense>
       {local && (
         <div className="absolute bottom-1 left-1 z-30 flex gap-1 text-[10px]">

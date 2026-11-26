@@ -20,11 +20,11 @@
   "menu": {
     "items": [
       {
-        "label": "Create today's Tall Order post",
-        "description": "Today's Tall Order tower (skips it if it already exists)",
+        "label": "Create today's Highwater post",
+        "description": "Today's Highwater tower (skips it if it already exists)",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/create-tallorder"
+        "endpoint": "/internal/menu/create-highwater"
       }
     ]
   },

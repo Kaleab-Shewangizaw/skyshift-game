@@ -1,6 +1,6 @@
 import type { GameInput, GameResult } from './api.ts';
-import { officialConfig, simulate } from './tallorder/sim.ts';
-import { SIM } from './tallorder/tuning.ts';
+import { officialConfig, simulate } from './highwater/sim.ts';
+import { SIM } from './highwater/tuning.ts';
 
 export type Scored =
   | { ok: true; score: number; result: GameResult }
@@ -24,7 +24,7 @@ export const scoreInput = async (
     ok: true,
     score: Math.round(r.score * 100),
     result: {
-      game: 'tallorder',
+      game: 'highwater',
       dropTimes: input.dropTimes,
       height: r.height,
       score: r.score,

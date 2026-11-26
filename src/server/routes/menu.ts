@@ -25,4 +25,4 @@ const createToday = (game: GameId) =>
     }
   });
 
-createToday('tallorder');
+createToday('highwater');

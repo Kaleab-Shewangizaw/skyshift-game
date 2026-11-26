@@ -18,14 +18,14 @@ void test('date keys are UTC days', () => {
 void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-11-25'), 1);
   assert.equal(dayNumber('2026-12-05'), 11);
-  assert.equal(postTitle('tallorder', '2026-11-25'), 'Tall Order · Day 1');
+  assert.equal(postTitle('highwater', '2026-11-25'), 'Highwater · Day 1');
 });
 
 void test('post meta parsing', () => {
   assert.deepEqual(
-    parsePostMeta({ game: 'tallorder', dateKey: '2026-11-25' }),
+    parsePostMeta({ game: 'highwater', dateKey: '2026-11-25' }),
     {
-      game: 'tallorder',
+      game: 'highwater',
       dateKey: '2026-11-25',
     }
   );
@@ -36,9 +36,9 @@ void test('post meta parsing', () => {
 void test('submit requests are validated', () => {
   const ok = parseSubmitRequest({
     dateKey: '2026-11-25',
-    input: { game: 'tallorder', dropTimes: [0, 700, 1500] },
+    input: { game: 'highwater', dropTimes: [0, 700, 1500] },
   });
-  assert.deepEqual(ok?.input, { game: 'tallorder', dropTimes: [0, 700, 1500] });
+  assert.deepEqual(ok?.input, { game: 'highwater', dropTimes: [0, 700, 1500] });
   for (const dropTimes of [
     [0, 0],
     [500, 100],
@@ -49,7 +49,7 @@ void test('submit requests are validated', () => {
     assert.equal(
       parseSubmitRequest({
         dateKey: '2026-11-25',
-        input: { game: 'tallorder', dropTimes },
+        input: { game: 'highwater', dropTimes },
       }),
       null,
       JSON.stringify(dropTimes)
@@ -57,7 +57,7 @@ void test('submit requests are validated', () => {
   assert.equal(
     parseSubmitRequest({
       dateKey: 'x',
-      input: { game: 'tallorder', dropTimes: [] },
+      input: { game: 'highwater', dropTimes: [] },
     }),
     null
   );
@@ -68,7 +68,7 @@ void test('share text', () => {
     shareText(
       '2026-11-25',
       {
-        game: 'tallorder',
+        game: 'highwater',
         dropTimes: [],
         height: 50.4,
         score: 52.1,
@@ -78,6 +78,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Tall Order · Day 1 · 📏 52.1m · combo x7 · #4'
+    'Highwater · Day 1 · 📏 52.1m · combo x7 · #4'
   );
 });

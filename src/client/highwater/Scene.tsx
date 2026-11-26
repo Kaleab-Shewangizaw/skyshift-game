@@ -1,7 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type { Group, Mesh, PerspectiveCamera } from 'three';
-import { FEEL, SIM } from '../../shared/tallorder/tuning';
+import { FEEL, SIM } from '../../shared/highwater/tuning';
 import type { PieceInfo, Run } from './run';
 
 const FOV = 40;

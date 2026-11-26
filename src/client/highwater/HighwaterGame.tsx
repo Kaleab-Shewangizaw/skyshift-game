@@ -4,7 +4,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { FEEL } from '../../shared/tallorder/tuning';
+import { FEEL } from '../../shared/highwater/tuning';
 import type { GameProps } from '../app/types';
 import { isMuted, setMuted, unlockAudio } from '../lib/sfx';
 import { useInsets } from '../lib/useInsets';
@@ -74,7 +74,7 @@ const PopText = ({ pop }: { pop: Pop }) => {
   );
 };
 
-export const TallOrderGame = (_props: GameProps) => {
+export const HighwaterGame = (_props: GameProps) => {
   const [pieces, setPieces] = useState<PieceInfo[]>([]);
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
@@ -99,7 +99,7 @@ export const TallOrderGame = (_props: GameProps) => {
   // Local play mode only: expose the run for scripted feel tests.
   useEffect(() => {
     if (import.meta.env.VITE_LOCAL_DEMO === '1')
-      Reflect.set(globalThis, '__tallorder', run);
+      Reflect.set(globalThis, '__highwater', run);
   }, [run]);
 
   // Desktop: space or arrow-down drops too.

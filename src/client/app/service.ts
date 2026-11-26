@@ -82,7 +82,7 @@ const params = () => new URLSearchParams(globalThis.location?.search ?? '');
 
 export const localGame = (): GameId => {
   const g = params().get('game');
-  return isGameId(g) ? g : 'tallorder';
+  return isGameId(g) ? g : 'highwater';
 };
 
 const localDate = (): string => {
@@ -118,7 +118,7 @@ const localSummary = (result: GameResult | null, game: GameId): DaySummary => {
     game,
     players: result ? 1 : 0,
     top:
-      result?.game === 'tallorder'
+      result?.game === 'highwater'
         ? [{ username: 'you', height: result.height, score: result.score }]
         : [],
   };
