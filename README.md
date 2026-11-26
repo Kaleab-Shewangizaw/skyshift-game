@@ -1,19 +1,74 @@
 # Outclimb (Devvit Web)
 
-A daily one-tap climbing game for Reddit, built for the Game of the Day
-hackathon. Something is climbing after Pip, a small climber: a different chaser each
-day (a blob, a golem, bats or a shadow). A crane swings each block; tap to
-drop it. Land it centred for a PERFECT and chain combos. Every block you miss or
-knock off lets the chaser jump closer. Everyone gets the same
-day each UTC day.
+A daily one-tap game for Reddit, built for the Game of the Day hackathon.
 
-Work in progress: the full README comes with the hackathon submission.
+Aliens are invading the city. You're the crane operator; Pip is a small
+climber stuck on the rooftops, and one of them has seen Pip. Swing each block
+in on the crane and tap to drop it. Build Pip a way up before the aliens
+catch up.
+
+## How to play
+
+- **One tap** drops the block hanging from the crane. That's the only control.
+- **Land it centred for a PERFECT.** Pip throws a bolt at the alien: it's
+  stunned for a second and knocked down (further with every combo step).
+  Every 5th combo step is a **grapple burst** that leaves it well behind.
+- **Off-centre** blocks land where they fall and make the tower lean. Too
+  much lean and the top topples off.
+- **Every block you lose** (a miss or a topple) lets the alien jump closer.
+- A run is **three buildings** (8 + 8 + 9 blocks). Top one and Pip sprints
+  across the roof and leaps to the next, where a new alien takes over.
+- **Caught** ends the run at Pip's height. **Escaping** all three buildings
+  adds the combo bonus and an escape bonus.
+
+## The daily run
+
+- Every UTC day has a chapter: three aliens, harder later in the day's run
+  and later in the week (Mon/Tue easy → Sun hardest):
+  🟢 **Gloop** (steady), 🗿 **Brute** (waits, then leaps),
+  🦇 **Swarm** (fast and twitchy), 👁️ **Stalker** (pounces if you hesitate;
+  weekends only).
+- Posts are titled like `Outclimb · Day 9 · 🦇 Swarm → 🗿 Brute → 👁️ Stalker`
+  and created by a 00:05 UTC cron job (or the mod menu, never twice a day).
+- **One official run per user per day**, plus unlimited **practice** runs
+  (random seed, never on the leaderboard).
+- **Stars** ⭐/⭐⭐/⭐⭐⭐: the day's targets are the median scores of bot
+  players at 70/85/95% PERFECT accuracy on that day's config.
+- The result card shows your height, stars, rank, streak and the day's top
+  five, and can post your result as a comment.
+
+## Fair scores
+
+All the rules live in one pure, deterministic function,
+`simulate(dropTimes, config)` in `src/shared/outclimb/sim.ts`. The client
+sends only its tap times; the server replays them and stores the real
+score. Every tunable number is in `src/shared/outclimb/tuning.ts` (`SIM`
+changes scores, `FEEL` is look and sound only).
+
+## Tech
+
+Devvit Web, React 19, three.js via react-three-fiber, Hono on the server,
+Redis for runs, leaderboards (`lb:{date}`) and streaks. Sounds are
+synthesized with Web Audio; there are no image or audio files.
 
 ## Commands
 
 - `npm run play`: the game in the browser with a local fake backend
-  (http://localhost:5173/game.html).
+  (http://localhost:5173/game.html; `?chaser=swarm` puts one alien on every
+  practice building; "reset today" clears your official run).
 - `npm run dev`: `devvit playtest` on the dev subreddit.
 - `npm run test:types`, `npm run lint`, `npm run test:unit`, `npm run build`.
 
 Never run `devvit publish`. This app is not submitted for review.
+
+## What's next
+
+- **Pickups:** things to grab on the way up.
+- **Separate throw controls:** aiming Pip's bolts yourself.
+- **The community escape:** every official run adds Pip's height to the
+  sub's total, toward a daily goal: "r/<sub> escaped the invasion: 4,210m".
+- Music that softens on the rooftops and builds back up (only the heartbeat
+  and stings exist now).
+- Art, onboarding hints, the inline splash card.
+
+Special block types (jelly, ice, anvil…) were cut from the plan.
