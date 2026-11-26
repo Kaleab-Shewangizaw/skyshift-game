@@ -20,11 +20,11 @@
   "menu": {
     "items": [
       {
-        "label": "Create today's Highwater post",
-        "description": "Today's Highwater tower (skips it if it already exists)",
+        "label": "Create today's Outclimb post",
+        "description": "Today's Outclimb tower (skips it if it already exists)",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/create-highwater"
+        "endpoint": "/internal/menu/create-outclimb"
       }
     ]
   },

@@ -1,4 +1,4 @@
-# Highwater (Devvit Web)
+# Outclimb (Devvit Web)
 
 A daily one-tap climbing game for Reddit, built for the Game of the Day
 hackathon. Something is climbing after Pip, a small climber: a different chaser each

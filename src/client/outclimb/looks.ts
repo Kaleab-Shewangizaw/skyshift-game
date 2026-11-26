@@ -1,4 +1,4 @@
-import type { Chaser } from '../../shared/highwater/daily';
+import type { Chaser } from '../../shared/outclimb/daily';
 
 // Colours for each day's chaser and its sky.
 

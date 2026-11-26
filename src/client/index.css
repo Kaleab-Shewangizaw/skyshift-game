@@ -338,7 +338,7 @@ button {
   }
 }
 
-/* Highwater: pop text rises, punches in, then fades. */
+/* Outclimb: pop text rises, punches in, then fades. */
 .pop-rise {
   animation: pop-rise 1.1s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
@@ -363,7 +363,7 @@ button {
   }
 }
 
-/* Highwater: danger vignette. Opacity is set every frame from the danger. */
+/* Outclimb: danger vignette. Opacity is set every frame from the danger. */
 .vignette {
   background: radial-gradient(
     ellipse at center,
@@ -372,7 +372,7 @@ button {
   );
 }
 
-/* Highwater: HURRY! shakes. */
+/* Outclimb: HURRY! shakes. */
 .hurry {
   animation: hurry 0.35s ease-in-out infinite;
 }

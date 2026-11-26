@@ -1,6 +1,6 @@
 import type { GameInput, GameResult } from './api.ts';
-import { dailyConfig } from './highwater/daily.ts';
-import { simulate } from './highwater/sim.ts';
+import { dailyConfig } from './outclimb/daily.ts';
+import { simulate } from './outclimb/sim.ts';
 
 export type Scored =
   | { ok: true; score: number; result: GameResult }
@@ -23,7 +23,7 @@ export const scoreInput = async (
     ok: true,
     score: Math.round(r.score * 100),
     result: {
-      game: 'highwater',
+      game: 'outclimb',
       dropTimes: input.dropTimes,
       outcome: r.outcome,
       height: r.height,

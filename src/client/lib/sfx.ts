@@ -1,9 +1,9 @@
 // Synthesized sound effects (no audio files). The AudioContext starts on the
 // first tap (browsers block audio before a user gesture).
 
-import { FEEL } from '../../shared/highwater/tuning';
+import { FEEL } from '../../shared/outclimb/tuning';
 
-const MUTE_KEY = 'highwater:muted';
+const MUTE_KEY = 'outclimb:muted';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;

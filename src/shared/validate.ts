@@ -1,6 +1,6 @@
 import type { GameInput, SubmitRequest } from './api.ts';
 import { isDateKey } from './day.ts';
-import { SIM } from './highwater/tuning.ts';
+import { SIM } from './outclimb/tuning.ts';
 
 // Everything a client sends is untrusted: check shape and ranges here before
 // any game code sees it.
@@ -15,7 +15,7 @@ const isInt = (v: unknown, min: number, max: number): v is number =>
 const MAX_RUN_MS = 30 * 60 * 1000;
 
 export const parseGameInput = (v: unknown): GameInput | null => {
-  if (!isRecord(v) || v.game !== 'highwater' || !Array.isArray(v.dropTimes))
+  if (!isRecord(v) || v.game !== 'outclimb' || !Array.isArray(v.dropTimes))
     return null;
   if (v.dropTimes.length > SIM.officialPieces) return null;
   const dropTimes: number[] = [];
@@ -26,7 +26,7 @@ export const parseGameInput = (v: unknown): GameInput | null => {
     dropTimes.push(t);
     prev = t;
   }
-  return { game: 'highwater', dropTimes };
+  return { game: 'outclimb', dropTimes };
 };
 
 export const parseSubmitRequest = (v: unknown): SubmitRequest | null => {

@@ -28,7 +28,7 @@ const parseJson = (raw: string | null | undefined): unknown => {
 };
 
 const isResult = (v: unknown): v is GameResult =>
-  isRecord(v) && v.game === 'highwater';
+  isRecord(v) && v.game === 'outclimb';
 
 const parseAttempt = (raw: string | null | undefined): Attempt | null => {
   const v = parseJson(raw);
@@ -157,7 +157,7 @@ export const readSummary = async (
   const towers: Tower[] = [];
   for (const raw of raws) {
     const a = parseAttempt(raw);
-    if (a?.result.game !== 'highwater') continue;
+    if (a?.result.game !== 'outclimb') continue;
     towers.push({
       username: a.username,
       height: a.result.height,

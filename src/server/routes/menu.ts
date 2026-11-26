@@ -25,4 +25,4 @@ const createToday = (game: GameId) =>
     }
   });
 
-createToday('highwater');
+createToday('outclimb');

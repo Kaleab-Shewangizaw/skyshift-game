@@ -1,10 +1,6 @@
-import type { Chaser, DayConfig } from '../../shared/highwater/daily';
-import {
-  Tower,
-  type DropEvent,
-  type Outcome,
-} from '../../shared/highwater/sim';
-import { FEEL, SIM } from '../../shared/highwater/tuning';
+import type { Chaser, DayConfig } from '../../shared/outclimb/daily';
+import { Tower, type DropEvent, type Outcome } from '../../shared/outclimb/sim';
+import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { sfx } from '../lib/sfx';
 
 // One run's live state: the sim plus everything the player sees. Kept out of

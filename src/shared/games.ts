@@ -1,20 +1,20 @@
 import { dayNumber, isDateKey } from './day.ts';
-import { chapterLabel, dailyConfig } from './highwater/daily.ts';
+import { chapterLabel, dailyConfig } from './outclimb/daily.ts';
 
-export const GAME_IDS = ['highwater'] as const;
+export const GAME_IDS = ['outclimb'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
-export const isGameId = (v: unknown): v is GameId => v === 'highwater';
+export const isGameId = (v: unknown): v is GameId => v === 'outclimb';
 
 export const GAME_NAMES: Record<GameId, string> = {
-  highwater: 'Highwater',
+  outclimb: 'Outclimb',
 };
 
 export const GAME_TAGLINES: Record<GameId, string> = {
-  highwater: 'Something is climbing after Pip. Stack blocks, fast and true.',
+  outclimb: 'Something is climbing after Pip. Stack blocks, fast and true.',
 };
 
-/** "Highwater · Day 9 · 🦇 Bat Day" */
+/** "Outclimb · Day 9 · 🦇 Bat Day" */
 export const postTitle = (game: GameId, dateKey: string): string =>
   `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${chapterLabel(dailyConfig(dateKey).chaser)}`;
 

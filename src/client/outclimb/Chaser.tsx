@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, type RefObject } from 'react';
 import type { Group, Mesh } from 'three';
-import type { Chaser as ChaserKind } from '../../shared/highwater/daily';
-import { SIM } from '../../shared/highwater/tuning';
+import type { Chaser as ChaserKind } from '../../shared/outclimb/daily';
+import { SIM } from '../../shared/outclimb/tuning';
 import { LOOKS } from './looks';
 import type { Run } from './run';
 

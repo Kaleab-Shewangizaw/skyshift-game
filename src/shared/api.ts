@@ -4,17 +4,17 @@ import type { GameId } from './games.ts';
 // Player input (what the client submits; the server recomputes everything).
 // ---------------------------------------------------------------------------
 
-/** Highwater: when each piece was dropped, integer ms since the run began. */
-export type HighwaterInput = { game: 'highwater'; dropTimes: number[] };
+/** Outclimb: when each piece was dropped, integer ms since the run began. */
+export type OutclimbInput = { game: 'outclimb'; dropTimes: number[] };
 
-export type GameInput = HighwaterInput;
+export type GameInput = OutclimbInput;
 
 // ---------------------------------------------------------------------------
 // Results (computed by the server, stored once per user per day).
 // ---------------------------------------------------------------------------
 
-export type HighwaterResult = {
-  game: 'highwater';
+export type OutclimbResult = {
+  game: 'outclimb';
   dropTimes: number[];
   /** Survived all the pieces, or caught by the flood. */
   outcome: 'survived' | 'caught';
@@ -28,7 +28,7 @@ export type HighwaterResult = {
   dropped: number;
 };
 
-export type GameResult = HighwaterResult;
+export type GameResult = OutclimbResult;
 
 export type Attempt = {
   username: string;
@@ -52,14 +52,14 @@ export type Standing = {
 
 export type Tower = { username: string; height: number; score: number };
 
-export type HighwaterSummary = {
-  game: 'highwater';
+export type OutclimbSummary = {
+  game: 'outclimb';
   players: number;
   /** Tallest first, at most 10. */
   top: Tower[];
 };
 
-export type DaySummary = HighwaterSummary;
+export type DaySummary = OutclimbSummary;
 
 export type Streak = { current: number; best: number };
 

@@ -19,19 +19,16 @@ void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-11-25'), 1);
   assert.equal(dayNumber('2026-12-05'), 11);
   assert.equal(
-    postTitle('highwater', '2026-11-25'),
-    'Highwater · Day 1 · 👤 Shadow Day'
+    postTitle('outclimb', '2026-11-25'),
+    'Outclimb · Day 1 · 🪨 Golem Day'
   );
 });
 
 void test('post meta parsing', () => {
-  assert.deepEqual(
-    parsePostMeta({ game: 'highwater', dateKey: '2026-11-25' }),
-    {
-      game: 'highwater',
-      dateKey: '2026-11-25',
-    }
-  );
+  assert.deepEqual(parsePostMeta({ game: 'outclimb', dateKey: '2026-11-25' }), {
+    game: 'outclimb',
+    dateKey: '2026-11-25',
+  });
   assert.equal(parsePostMeta({ game: 'chess', dateKey: '2026-11-25' }), null);
   assert.equal(parsePostMeta(undefined), null);
 });
@@ -39,9 +36,9 @@ void test('post meta parsing', () => {
 void test('submit requests are validated', () => {
   const ok = parseSubmitRequest({
     dateKey: '2026-11-25',
-    input: { game: 'highwater', dropTimes: [0, 700, 1500] },
+    input: { game: 'outclimb', dropTimes: [0, 700, 1500] },
   });
-  assert.deepEqual(ok?.input, { game: 'highwater', dropTimes: [0, 700, 1500] });
+  assert.deepEqual(ok?.input, { game: 'outclimb', dropTimes: [0, 700, 1500] });
   for (const dropTimes of [
     [0, 0],
     [500, 100],
@@ -52,7 +49,7 @@ void test('submit requests are validated', () => {
     assert.equal(
       parseSubmitRequest({
         dateKey: '2026-11-25',
-        input: { game: 'highwater', dropTimes },
+        input: { game: 'outclimb', dropTimes },
       }),
       null,
       JSON.stringify(dropTimes)
@@ -60,7 +57,7 @@ void test('submit requests are validated', () => {
   assert.equal(
     parseSubmitRequest({
       dateKey: 'x',
-      input: { game: 'highwater', dropTimes: [] },
+      input: { game: 'outclimb', dropTimes: [] },
     }),
     null
   );
@@ -71,7 +68,7 @@ void test('share text', () => {
     shareText(
       '2026-11-25',
       {
-        game: 'highwater',
+        game: 'outclimb',
         dropTimes: [],
         outcome: 'survived',
         height: 51.6,
@@ -82,6 +79,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Highwater · Day 1 · 👤 shadow · Pip climbed 52m · survived · #4'
+    'Outclimb · Day 1 · 🪨 golem · Pip climbed 52m · survived · #4'
   );
 });

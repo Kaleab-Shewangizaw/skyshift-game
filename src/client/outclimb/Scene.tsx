@@ -1,8 +1,8 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type { Group, Mesh, PerspectiveCamera } from 'three';
-import { FEEL, SIM } from '../../shared/highwater/tuning';
-import type { Chaser } from '../../shared/highwater/daily';
+import { FEEL, SIM } from '../../shared/outclimb/tuning';
+import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
 import { LOOKS } from './looks';
 import { Pip } from './Pip';

@@ -11,8 +11,8 @@ import {
   chapterLabel,
   practiceConfig,
   type Chaser,
-} from '../../shared/highwater/daily';
-import { FEEL } from '../../shared/highwater/tuning';
+} from '../../shared/outclimb/daily';
+import { FEEL } from '../../shared/outclimb/tuning';
 import type { GameProps } from '../app/types';
 import { isMuted, setMuted, unlockAudio } from '../lib/sfx';
 import { useInsets } from '../lib/useInsets';
@@ -94,7 +94,7 @@ const PopText = ({ pop }: { pop: Pop }) => {
   );
 };
 
-export const HighwaterGame = (_props: GameProps) => {
+export const OutclimbGame = (_props: GameProps) => {
   const [pieces, setPieces] = useState<PieceInfo[]>([]);
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
@@ -137,7 +137,7 @@ export const HighwaterGame = (_props: GameProps) => {
 
   // Local play mode only: expose the run for scripted feel tests.
   useEffect(() => {
-    if (LOCAL) Reflect.set(globalThis, '__highwater', run);
+    if (LOCAL) Reflect.set(globalThis, '__outclimb', run);
   }, [run]);
 
   // The urgency layer, updated every frame without re-rendering: the gap to

@@ -1,4 +1,4 @@
-// Every tunable number in Highwater, in one place.
+// Every tunable number in Outclimb, in one place.
 //
 // SIM values change scores: the server re-runs the sim with them, so once
 // official runs are stored, changing one changes how old runs would replay.

@@ -74,9 +74,9 @@ const withChaser = (
 export const dailyConfig = (dateKey: string): DayConfig => {
   const chapter = dayNumber(dateKey);
   return withChaser(
-    hashString(`highwater:${dateKey}`),
+    hashString(`outclimb:${dateKey}`),
     SIM.officialPieces,
-    pickCyclic(CHASERS, chapter, 'highwater-chaser'),
+    pickCyclic(CHASERS, chapter, 'outclimb-chaser'),
     chapter
   );
 };
