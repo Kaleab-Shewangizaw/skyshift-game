@@ -17,6 +17,8 @@ export type Service = {
   submit(req: SubmitRequest): Promise<SubmitResponse>;
   share(): Promise<ActionResponse>;
   join(): Promise<ActionResponse>;
+  /** Remember that the intro was seen. */
+  introSeen(): Promise<ActionResponse>;
 };
 
 // ---------------------------------------------------------------------------
@@ -71,6 +73,7 @@ export const createServerService = (): Service => ({
   submit: (req) => request('/api/submit', req),
   share: () => request('/api/share', {}),
   join: () => request('/api/join', {}),
+  introSeen: () => request('/api/intro-seen', {}),
 });
 
 // ---------------------------------------------------------------------------
@@ -88,6 +91,15 @@ export const localGame = (): GameId => {
 const localDate = (): string => {
   const d = params().get('date');
   return isDateKey(d) ? d : utcDateKey();
+};
+
+const INTRO_KEY = 'outclimb:local:intro';
+const readIntro = (): boolean => {
+  try {
+    return localStorage.getItem(INTRO_KEY) === '1';
+  } catch {
+    return false;
+  }
 };
 
 const storeKey = (game: GameId, dateKey: string) =>
@@ -149,6 +161,7 @@ export const createLocalService = (): Service & { reset(): void } => {
       streak: attempt ? { current: 1, best: 1 } : { current: 0, best: 0 },
       joined,
       shared,
+      seenIntro: readIntro(),
     };
   };
   return {
@@ -181,6 +194,14 @@ export const createLocalService = (): Service & { reset(): void } => {
     async join() {
       joined = true;
       return { ok: true, message: '(local mode) Would join the sub.' };
+    },
+    async introSeen() {
+      try {
+        localStorage.setItem(INTRO_KEY, '1');
+      } catch {
+        // Storage blocked: the intro shows again next time.
+      }
+      return { ok: true, message: '' };
     },
     reset() {
       try {

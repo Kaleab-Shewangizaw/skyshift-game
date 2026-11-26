@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef, type RefObject } from 'react';
+import { useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
@@ -114,44 +114,52 @@ const Brute = ({ body, eye }: { body: string; eye: string }) => (
 
 const DRONES = 7;
 /** Swarm: a cloud of small winged drones, each with a glowing eye. */
-const Swarm = ({
-  body,
-  eye,
-  drones,
-}: {
-  body: string;
-  eye: string;
-  drones: RefObject<(Group | null)[]>;
-}) => (
-  <group>
-    {Array.from({ length: DRONES }, (_, i) => (
-      <group
-        key={i}
-        ref={(g) => {
-          drones.current[i] = g;
-        }}
-      >
-        <mesh scale={[1, 0.8, 1.3]}>
-          <icosahedronGeometry args={[0.12, 0]} />
-          <meshStandardMaterial color={body} flatShading />
-        </mesh>
-        {[-1, 1].map((side) => (
-          <mesh
-            key={side}
-            position={[side * 0.16, 0.05, 0]}
-            rotation={[0, 0, side * 0.4]}
-          >
-            <boxGeometry args={[0.22, 0.015, 0.12]} />
-            <meshStandardMaterial color="#f0c7ff" transparent opacity={0.6} />
+const Swarm = ({ body, eye }: { body: string; eye: string }) => {
+  const drones = useRef<(Group | null)[]>([]);
+  useFrame(({ clock }) => {
+    const now = clock.elapsedTime;
+    drones.current.forEach((g, i) => {
+      if (!g) return;
+      const a = now * 2.6 + (i / DRONES) * Math.PI * 2;
+      g.position.set(
+        Math.cos(a) * 0.4,
+        0.55 + Math.sin(a * 1.7) * 0.28 + (i % 2) * 0.15,
+        Math.sin(a) * 0.25
+      );
+      g.scale.y = 1 + Math.sin(now * 34 + i) * 0.5;
+    });
+  });
+  return (
+    <group>
+      {Array.from({ length: DRONES }, (_, i) => (
+        <group
+          key={i}
+          ref={(g) => {
+            drones.current[i] = g;
+          }}
+        >
+          <mesh scale={[1, 0.8, 1.3]}>
+            <icosahedronGeometry args={[0.12, 0]} />
+            <meshStandardMaterial color={body} flatShading />
           </mesh>
-        ))}
-        <group position={[0, 0.02, 0.12]}>
-          <Glow color={eye} r={0.035} />
+          {[-1, 1].map((side) => (
+            <mesh
+              key={side}
+              position={[side * 0.16, 0.05, 0]}
+              rotation={[0, 0, side * 0.4]}
+            >
+              <boxGeometry args={[0.22, 0.015, 0.12]} />
+              <meshStandardMaterial color="#f0c7ff" transparent opacity={0.6} />
+            </mesh>
+          ))}
+          <group position={[0, 0.02, 0.12]}>
+            <Glow color={eye} r={0.035} />
+          </group>
         </group>
-      </group>
-    ))}
-  </group>
-);
+      ))}
+    </group>
+  );
+};
 
 /** Stalker: tall, thin and dark, with one huge eye. */
 const Stalker = ({ body, eye }: { body: string; eye: string }) => (
@@ -185,6 +193,15 @@ const Stalker = ({ body, eye }: { body: string; eye: string }) => (
   </group>
 );
 
+/** One alien's model, in its own colours. */
+export const AlienModel = ({ kind }: { kind: AlienKind }) => {
+  const look = LOOKS[kind];
+  if (kind === 'gloop') return <Gloop body={look.body} eye={look.eye} />;
+  if (kind === 'brute') return <Brute body={look.body} eye={look.eye} />;
+  if (kind === 'swarm') return <Swarm body={look.body} eye={look.eye} />;
+  return <Stalker body={look.body} eye={look.eye} />;
+};
+
 export const ChaserView = ({
   runRef,
   kind,
@@ -192,10 +209,8 @@ export const ChaserView = ({
   runRef: { current: Run };
   kind: AlienKind;
 }) => {
-  const look = LOOKS[kind];
   const root = useRef<Group>(null);
   const body = useRef<Group>(null);
-  const drones = useRef<(Group | null)[]>([]);
   const lastY = useRef(0);
   const flash = useRef<Mesh>(null);
   const stars = useRef<Group>(null);
@@ -239,16 +254,6 @@ export const ChaserView = ({
       sy = 1 + k * 0.4 + lunge * 0.3;
       sx = 1 - k * 0.15;
     } else {
-      drones.current.forEach((g, i) => {
-        if (!g) return;
-        const a = now * 2.6 + (i / DRONES) * Math.PI * 2;
-        g.position.set(
-          Math.cos(a) * 0.4,
-          0.55 + Math.sin(a * 1.7) * 0.28 + (i % 2) * 0.15,
-          Math.sin(a) * 0.25
-        );
-        g.scale.y = 1 + Math.sin(now * 34 + i) * 0.5;
-      });
       sx = sy = 1 + lunge * 0.35;
     }
     const pop =
@@ -268,12 +273,7 @@ export const ChaserView = ({
   return (
     <group ref={root}>
       <group ref={body}>
-        {kind === 'gloop' && <Gloop body={look.body} eye={look.eye} />}
-        {kind === 'brute' && <Brute body={look.body} eye={look.eye} />}
-        {kind === 'swarm' && (
-          <Swarm body={look.body} eye={look.eye} drones={drones} />
-        )}
-        {kind === 'stalker' && <Stalker body={look.body} eye={look.eye} />}
+        <AlienModel kind={kind} />
       </group>
       {/* A flash when it lunges at Pip or a bolt hits it. */}
       <mesh ref={flash} position={[0, 0.6, -0.1]} visible={false}>

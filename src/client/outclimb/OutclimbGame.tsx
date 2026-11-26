@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -30,6 +31,7 @@ import {
   type Pop,
   type RunListeners,
 } from './run';
+import { Intro } from './Intro';
 import { Scene } from './Scene';
 
 // One official run per UTC day (the day's config, replayed and scored by the
@@ -166,6 +168,16 @@ export const OutclimbGame = (props: GameProps) => {
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [note, setNote] = useState<string | null>(null);
+  /** The intro shows once per user (and on "Replay intro"). */
+  const [intro, setIntro] = useState(state.isToday && !state.seenIntro);
+  const introSaved = useRef(state.seenIntro);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    if (!introSaved.current) {
+      introSaved.current = true;
+      void service.introSeen().catch(() => undefined);
+    }
+  }, [service]);
   const [buildings, setBuildings] = useState<BuildingInfo[]>([]);
   /** The latest alien sting ("THE SWARM"), keyed so it re-animates. */
   const [sting, setSting] = useState<{ id: number; alien: Chaser } | null>(
@@ -557,6 +569,13 @@ export const OutclimbGame = (props: GameProps) => {
                   doesn’t count, play as much as you like
                 </span>
               </button>
+              <button
+                className="text-sm font-bold text-stone-500 underline"
+                onPointerDown={stop}
+                onClick={() => setIntro(true)}
+              >
+                Replay intro
+              </button>
             </div>
           </div>
         </div>
@@ -612,6 +631,12 @@ export const OutclimbGame = (props: GameProps) => {
             )}
           </ResultCard>
         </div>
+      )}
+      {intro && (
+        <Intro
+          alien={dailyConfig(state.dateKey).buildings[0]!.chaser}
+          onDone={endIntro}
+        />
       )}
     </div>
   );

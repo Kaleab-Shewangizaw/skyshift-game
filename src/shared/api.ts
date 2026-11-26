@@ -82,6 +82,8 @@ export type StateResponse = {
   streak: Streak;
   /** Whether the viewer already joined through the prompt. */
   joined: boolean;
+  /** Whether the viewer has seen the intro (shown once per user). */
+  seenIntro: boolean;
   shared: boolean;
 };
 
