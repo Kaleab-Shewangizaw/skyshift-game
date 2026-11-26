@@ -24,8 +24,16 @@ const PALETTE = [
 const pieceColor = (index: number) => PALETTE[index % PALETTE.length]!;
 
 /** Advances the run every frame (in real time; the run handles slow-mo). */
-const Driver = ({ runRef }: { runRef: { current: Run } }) => {
-  useFrame((_, dt) => runRef.current.update(Math.min(dt, 0.05)));
+const Driver = ({
+  runRef,
+  paused,
+}: {
+  runRef: { current: Run };
+  paused: boolean;
+}) => {
+  useFrame((_, dt) => {
+    if (!paused) runRef.current.update(Math.min(dt, 0.05));
+  });
   return null;
 };
 
@@ -284,6 +292,8 @@ export type SceneProps = {
   chaser: Chaser;
   /** Changes for each new run, so its pieces mount fresh. */
   runKey: number;
+  /** Freeze the run (menus and result cards over the scene). */
+  paused: boolean;
   insetTop: number;
   insetBottom: number;
 };
@@ -294,6 +304,7 @@ export const Scene = ({
   nextIndex,
   chaser,
   runKey,
+  paused,
   insetTop,
   insetBottom,
 }: SceneProps) => (
@@ -311,7 +322,7 @@ export const Scene = ({
       castShadow
       shadow-mapSize={[1024, 1024]}
     />
-    <Driver runRef={runRef} />
+    <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
     <Rock ground={LOOKS[chaser].ground} />
     <ChaserView runRef={runRef} kind={chaser} />
