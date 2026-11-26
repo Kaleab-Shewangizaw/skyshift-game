@@ -337,3 +337,44 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Tall Order: pop text rises, punches in, then fades. */
+.pop-rise {
+  animation: pop-rise 1.1s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes pop-rise {
+  0% {
+    transform: translateY(20px) scale(0.3);
+    opacity: 0;
+  }
+  18% {
+    transform: translateY(0) scale(1.18);
+    opacity: 1;
+  }
+  32% {
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-40px) scale(0.95);
+    opacity: 0;
+  }
+}
+
+/* Tall Order: lean warning. Opacity is set inline from the lean. */
+.vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 45%,
+    rgb(200 20 20 / 0.55) 100%
+  );
+  transition: opacity 0.4s;
+  animation: vignette-pulse 1s ease-in-out infinite;
+}
+@keyframes vignette-pulse {
+  50% {
+    filter: brightness(1.5);
+  }
+}

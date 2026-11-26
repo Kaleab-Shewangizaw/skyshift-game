@@ -39,9 +39,9 @@ export const SIM = {
 export const FEEL = {
   // --- Crane and fall ---
   /** How far above the tower top the hook hangs, metres. */
-  hookGap: 3.6,
+  hookGap: 2.4,
   /** Length of the crane rope, metres (sets how much the piece tilts on the swing). */
-  ropeLength: 5,
+  ropeLength: 4,
   /** Gravity for the falling piece's animation, m/s². */
   fallGravity: 34,
 
@@ -53,6 +53,11 @@ export const FEEL = {
   /** Dust particles per landing. */
   dustCount: 12,
 
+  /** Bounciness of pieces hitting the ground (0 = dead, 1 = rubber). */
+  groundBounce: 0.35,
+  /** How long knocked-off pieces lie on the ground before clearing, s. */
+  debrisLife: 4,
+
   // --- Camera ---
   /** Camera follow speed; higher = snappier (1/s). */
   cameraEase: 2.6,
@@ -62,8 +67,10 @@ export const FEEL = {
   toppleShake: 0.5,
   /** How fast shake dies out (1/s). */
   shakeDecay: 7,
+  /** Where the tower top sits: metres below the camera centre. */
+  cameraAboveTop: 1.4,
   /** Width of the world the camera always shows, metres. */
-  viewWidth: 9.5,
+  viewWidth: 7.8,
 
   // --- PERFECT and combos ---
   /** Pop text grows this much per combo step. */
