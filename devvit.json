@@ -20,13 +20,6 @@
   "menu": {
     "items": [
       {
-        "label": "Create today's One Spark post",
-        "description": "Today's One Spark puzzle (skips it if it already exists)",
-        "location": "subreddit",
-        "forUserType": "moderator",
-        "endpoint": "/internal/menu/create-onespark"
-      },
-      {
         "label": "Create today's Tall Order post",
         "description": "Today's Tall Order tower (skips it if it already exists)",
         "location": "subreddit",

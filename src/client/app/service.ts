@@ -11,7 +11,6 @@ import type {
 import { isDateKey, utcDateKey } from '../../shared/day';
 import { isGameId, type GameId } from '../../shared/games';
 import { scoreInput } from '../../shared/scoring';
-import { ONESPARK_CELLS } from '../../shared/validate';
 
 export type Service = {
   state(): Promise<StateResponse>;
@@ -76,14 +75,14 @@ export const createServerService = (): Service => ({
 
 // ---------------------------------------------------------------------------
 // Local play mode (`npm run play`): one browser, localStorage, same scoring.
-// Pick the game and day with ?game=tallorder&date=2026-11-24.
+// Pick the day with ?date=2026-11-24.
 // ---------------------------------------------------------------------------
 
 const params = () => new URLSearchParams(globalThis.location?.search ?? '');
 
 export const localGame = (): GameId => {
   const g = params().get('game');
-  return isGameId(g) ? g : 'onespark';
+  return isGameId(g) ? g : 'tallorder';
 };
 
 const localDate = (): string => {
@@ -115,16 +114,6 @@ const isLocalAttempt = (v: unknown): v is Attempt =>
   'game' in v.result;
 
 const localSummary = (result: GameResult | null, game: GameId): DaySummary => {
-  if (game === 'onespark') {
-    const heat = Array.from({ length: ONESPARK_CELLS }, () => 0);
-    if (result?.game === 'onespark') heat[result.tap] = 1;
-    return {
-      game,
-      players: result ? 1 : 0,
-      best: result?.game === 'onespark' ? result.percent : 0,
-      heat,
-    };
-  }
   return {
     game,
     players: result ? 1 : 0,

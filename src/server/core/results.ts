@@ -10,18 +10,10 @@ import type {
 } from '../../shared/api';
 import { addDays } from '../../shared/day';
 import type { GameId } from '../../shared/games';
-import { ONESPARK_CELLS } from '../../shared/validate';
-import {
-  DAY_TTL_S,
-  attemptsKey,
-  heatKey,
-  leaderboardKey,
-  streakKey,
-} from './keys';
+import { DAY_TTL_S, attemptsKey, leaderboardKey, streakKey } from './keys';
 
 // Generic per-game services: one official attempt per user per day, the day's
-// leaderboard, streaks. Game-specific bits (heatmap, ghost towers) are small
-// branches at the end.
+// leaderboard, streaks, and the day's top towers.
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null;
@@ -37,7 +29,7 @@ const parseJson = (raw: string | null | undefined): unknown => {
 };
 
 const isResult = (v: unknown): v is GameResult =>
-  isRecord(v) && (v.game === 'onespark' || v.game === 'tallorder');
+  isRecord(v) && v.game === 'tallorder';
 
 const parseAttempt = (raw: string | null | undefined): Attempt | null => {
   const v = parseJson(raw);
@@ -78,11 +70,6 @@ export const recordAttempt = async (
     redis.expire(key, DAY_TTL_S),
     redis.expire(lb, DAY_TTL_S),
   ]);
-  if (attempt.result.game === 'onespark') {
-    const heat = heatKey(dateKey);
-    await redis.hIncrBy(heat, String(attempt.result.tap), 1);
-    await redis.expire(heat, DAY_TTL_S);
-  }
   await bumpStreak(game, dateKey, userId);
   return true;
 };
@@ -165,17 +152,6 @@ export const readSummary = async (
   dateKey: string
 ): Promise<DaySummary> => {
   const lb = leaderboardKey(game, dateKey);
-  if (game === 'onespark') {
-    const [players, top, heatRaw] = await Promise.all([
-      redis.zCard(lb),
-      redis.zRange(lb, 0, 0, { by: 'rank', reverse: true }),
-      redis.hGetAll(heatKey(dateKey)),
-    ]);
-    const heat = Array.from({ length: ONESPARK_CELLS }, (_, i) =>
-      Number(heatRaw[String(i)] ?? 0)
-    );
-    return { game, players, best: top[0]?.score ?? 0, heat };
-  }
   const [players, top] = await Promise.all([
     redis.zCard(lb),
     redis.zRange(lb, 0, 9, { by: 'rank', reverse: true }),

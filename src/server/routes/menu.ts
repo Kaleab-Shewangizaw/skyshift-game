@@ -25,5 +25,4 @@ const createToday = (game: GameId) =>
     }
   });
 
-createToday('onespark');
 createToday('tallorder');

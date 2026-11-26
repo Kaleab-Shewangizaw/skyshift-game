@@ -1,6 +1,4 @@
 import type { GameInput, GameResult, TallOrderInput } from './api.ts';
-import { generateBoard } from './onespark/board.ts';
-import { isTappable, simulate } from './onespark/sim.ts';
 import { PIECE_COUNT, dailyConfig } from './tallorder/config.ts';
 import { initPhysics, maxPossibleHeight, replay } from './tallorder/sim.ts';
 
@@ -16,23 +14,6 @@ export const scoreInput = async (
   dateKey: string,
   input: GameInput
 ): Promise<Scored> => {
-  if (input.game === 'onespark') {
-    const board = generateBoard(dateKey);
-    if (!isTappable(board, input.tap))
-      return { ok: false, reason: 'Pick a piece to light.' };
-    const r = simulate(board, input.tap);
-    return {
-      ok: true,
-      score: r.percent,
-      result: {
-        game: 'onespark',
-        tap: input.tap,
-        percent: r.percent,
-        triggered: r.triggered,
-        total: r.total,
-      },
-    };
-  }
   return scoreTower(dateKey, input);
 };
 

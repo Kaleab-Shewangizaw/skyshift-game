@@ -13,7 +13,6 @@ const isInt = (v: unknown, min: number, max: number): v is number =>
 const isFiniteNum = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v);
 
-export const ONESPARK_CELLS = 49;
 export const MAX_PLACEMENTS = 20;
 /** Furthest a piece may be dropped from the centre, metres. */
 export const MAX_DROP_X = 3;
@@ -35,10 +34,6 @@ const parsePlacement = (v: unknown): Placement | null => {
 
 export const parseGameInput = (v: unknown): GameInput | null => {
   if (!isRecord(v)) return null;
-  if (v.game === 'onespark')
-    return isInt(v.tap, 0, ONESPARK_CELLS - 1)
-      ? { game: 'onespark', tap: v.tap }
-      : null;
   if (v.game === 'tallorder') {
     if (!Array.isArray(v.placements) || v.placements.length > MAX_PLACEMENTS)
       return null;

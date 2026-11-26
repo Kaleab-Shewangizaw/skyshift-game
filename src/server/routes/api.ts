@@ -53,7 +53,7 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
         ? redis.hGet(sharedKey(meta.game, meta.dateKey), userId)
         : Promise.resolve(undefined),
     ]);
-  // Results (heatmap, ghost towers) are spoilers: only after you've played,
+  // Results (the top towers) are spoilers: only after you've played,
   // or on past days.
   const reveal = attempt !== null || !isToday;
   const [standing, summary] = await Promise.all([

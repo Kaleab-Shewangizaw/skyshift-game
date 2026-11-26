@@ -4,9 +4,6 @@ import type { GameId } from './games.ts';
 // Player input (what the client submits; the server recomputes everything).
 // ---------------------------------------------------------------------------
 
-/** One Spark: the cell index (y * size + x) the player lit. */
-export type OneSparkInput = { game: 'onespark'; tap: number };
-
 /** Tall Order: one entry per dropped piece, in order. */
 export type Placement = {
   /** Drop position in metres, a multiple of 0.05. */
@@ -21,19 +18,11 @@ export type TallOrderInput = {
   claimedHeight: number;
 };
 
-export type GameInput = OneSparkInput | TallOrderInput;
+export type GameInput = TallOrderInput;
 
 // ---------------------------------------------------------------------------
 // Results (computed by the server, stored once per user per day).
 // ---------------------------------------------------------------------------
-
-export type OneSparkResult = {
-  game: 'onespark';
-  tap: number;
-  percent: number;
-  triggered: number;
-  total: number;
-};
 
 /** A settled piece, for drawing ghost towers. Angle in radians. */
 export type Pose = { kind: number; x: number; y: number; a: number };
@@ -51,12 +40,12 @@ export type TallOrderResult = {
   verified: boolean;
 };
 
-export type GameResult = OneSparkResult | TallOrderResult;
+export type GameResult = TallOrderResult;
 
 export type Attempt = {
   username: string;
   at: number;
-  /** Leaderboard score (percent, or height in cm). */
+  /** Leaderboard score (height in cm). */
   score: number;
   result: GameResult;
 };
@@ -73,15 +62,6 @@ export type Standing = {
   beatPct: number;
 };
 
-export type OneSparkSummary = {
-  game: 'onespark';
-  players: number;
-  /** Best percent anyone has found today. */
-  best: number;
-  /** Official taps per cell index. */
-  heat: number[];
-};
-
 export type Tower = { username: string; height: number; poses: Pose[] };
 
 export type TallOrderSummary = {
@@ -91,7 +71,7 @@ export type TallOrderSummary = {
   top: Tower[];
 };
 
-export type DaySummary = OneSparkSummary | TallOrderSummary;
+export type DaySummary = TallOrderSummary;
 
 export type Streak = { current: number; best: number };
 

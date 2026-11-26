@@ -18,10 +18,7 @@ import {
 // Replaced at build time: normal builds drop the local service and dev bar.
 const LOCAL = import.meta.env.VITE_LOCAL_DEMO === '1';
 
-// Each game (and its three.js scene) loads only when its post opens.
-const OneSparkGame = lazy(() =>
-  import('../onespark/OneSparkGame').then((m) => ({ default: m.OneSparkGame }))
-);
+// The game (and its three.js scene) loads after the first paint.
 const TallOrderGame = lazy(() =>
   import('../tallorder/TallOrderGame').then((m) => ({
     default: m.TallOrderGame,
@@ -73,20 +70,10 @@ export const App = () => {
         </button>
       )}
       <Suspense fallback={<Center>Loading {GAME_NAMES[state.game]}…</Center>}>
-        {state.game === 'onespark' ? (
-          <OneSparkGame {...props} />
-        ) : (
-          <TallOrderGame {...props} />
-        )}
+        <TallOrderGame {...props} />
       </Suspense>
       {local && (
         <div className="absolute bottom-1 left-1 z-30 flex gap-1 text-[10px]">
-          <a className="chip px-2 py-0.5" href="?game=onespark">
-            One Spark
-          </a>
-          <a className="chip px-2 py-0.5" href="?game=tallorder">
-            Tall Order
-          </a>
           <button
             className="chip px-2 py-0.5"
             onClick={() => {

@@ -1,18 +1,15 @@
 import { dayNumber, isDateKey } from './day.ts';
 
-export const GAME_IDS = ['onespark', 'tallorder'] as const;
+export const GAME_IDS = ['tallorder'] as const;
 export type GameId = (typeof GAME_IDS)[number];
 
-export const isGameId = (v: unknown): v is GameId =>
-  v === 'onespark' || v === 'tallorder';
+export const isGameId = (v: unknown): v is GameId => v === 'tallorder';
 
 export const GAME_NAMES: Record<GameId, string> = {
-  onespark: 'One Spark',
   tallorder: 'Tall Order',
 };
 
 export const GAME_TAGLINES: Record<GameId, string> = {
-  onespark: 'One tap. One chain reaction. How much can you set off?',
   tallorder: '20 pieces. One tower. How tall can you stack it?',
 };
 

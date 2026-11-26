@@ -16,7 +16,7 @@ export const Splash = () => {
       </div>
     );
   const over = meta.dateKey !== utcDateKey();
-  const icon = meta.game === 'onespark' ? '💥' : '📏';
+  const icon = '📏';
   return (
     <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#2b2140] p-5 text-center text-white">
       <div className="text-5xl">{icon}</div>

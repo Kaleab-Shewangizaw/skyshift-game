@@ -11,8 +11,6 @@ export const attemptsKey = (game: GameId, dateKey: string) =>
 /** Sorted set userId -> score. */
 export const leaderboardKey = (game: GameId, dateKey: string) =>
   `lb:${game}:${dateKey}`;
-/** One Spark: cell index -> official tap count. */
-export const heatKey = (dateKey: string) => `heat:${dateKey}`;
 /** userId -> JSON { last, current, best }. */
 export const streakKey = (game: GameId) => `streak:${game}`;
 export const sharedKey = (game: GameId, dateKey: string) =>
