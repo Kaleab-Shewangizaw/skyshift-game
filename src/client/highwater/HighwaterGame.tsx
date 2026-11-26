@@ -105,6 +105,10 @@ export const HighwaterGame = (_props: GameProps) => {
   const [muted, setMutedState] = useState(isMuted);
   const runRef = useMemo(() => ({ current: run }), [run]);
   const gapText = useRef<HTMLSpanElement>(null);
+  const vignette = useRef<HTMLDivElement>(null);
+  const hurry = useRef<HTMLDivElement>(null);
+  const below = useRef<HTMLDivElement>(null);
+  const belowText = useRef<HTMLSpanElement>(null);
   const { top, bottom, insets } = useInsets();
   const ended = hud.outcome !== 'running';
   const chaser = run.chaser;
@@ -136,10 +140,33 @@ export const HighwaterGame = (_props: GameProps) => {
     if (LOCAL) Reflect.set(globalThis, '__highwater', run);
   }, [run]);
 
-  // How far below Pip the chaser is, updated every frame without re-rendering.
+  // The urgency layer, updated every frame without re-rendering: the gap to
+  // the chaser, the heartbeat vignette, HURRY!, and the off-screen marker.
   useEffect(() => {
     let raf = 0;
     const tick = () => {
+      const pulse = Math.exp(-(run.realTime - run.beatAt) * 7);
+      const lean = Math.max(
+        0,
+        Math.min(
+          1,
+          (Math.abs(run.tower.lean) - FEEL.leanWarn) / (1 - FEEL.leanWarn)
+        )
+      );
+      const d = run.tower.finished ? 0 : Math.max(run.danger, lean);
+      if (vignette.current)
+        vignette.current.style.opacity = String(
+          Math.min(1, d * (0.55 + 0.45 * pulse))
+        );
+      if (hurry.current)
+        hurry.current.style.display =
+          !run.tower.finished && run.danger > FEEL.hurryAt ? '' : 'none';
+      const behind = run.pip.y - run.chaserY;
+      if (below.current)
+        below.current.style.display =
+          !run.tower.finished && behind > 6 ? '' : 'none';
+      if (belowText.current)
+        belowText.current.textContent = `${behind.toFixed(1)}m`;
       const el = gapText.current;
       if (el) {
         const gap = run.pip.y - run.chaserY;
@@ -174,11 +201,6 @@ export const HighwaterGame = (_props: GameProps) => {
   // The sound toggle must not also drop a piece.
   const stop = (e: ReactPointerEvent) => e.stopPropagation();
 
-  const lean = Math.abs(hud.lean);
-  const danger = ended
-    ? 0
-    : Math.max(0, Math.min(1, (lean - FEEL.leanWarn) / (1 - FEEL.leanWarn)));
-
   return (
     <div
       className="relative h-full touch-none select-none overflow-hidden"
@@ -196,11 +218,31 @@ export const HighwaterGame = (_props: GameProps) => {
         />
       </div>
 
-      {/* Lean warning: a red vignette that pulses harder as it gets worse. */}
+      {/* Danger: a red vignette that thumps with the heartbeat. */}
       <div
+        ref={vignette}
         className="vignette pointer-events-none absolute inset-0"
-        style={{ opacity: danger, animationDuration: `${1.2 - danger * 0.7}s` }}
+        style={{ opacity: 0 }}
       />
+
+      {/* The chaser is below the screen: where, and how far. */}
+      <div
+        ref={below}
+        className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center"
+        style={{ display: 'none' }}
+      >
+        <div className="chip whitespace-nowrap px-3 py-1 text-sm font-black text-red-700">
+          ▼ {info.emoji} <span ref={belowText} />
+        </div>
+      </div>
+
+      <div
+        ref={hurry}
+        className="hurry text-outline pointer-events-none absolute inset-x-0 top-[40%] text-center text-5xl font-black text-red-500"
+        style={{ display: 'none' }}
+      >
+        HURRY!
+      </div>
 
       <div
         ref={top}

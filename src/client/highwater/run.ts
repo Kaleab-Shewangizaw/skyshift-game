@@ -130,6 +130,14 @@ export class Run {
   private creakIn = 0;
   private popId = 0;
   private endSent = false;
+  /** 0..1: how close the chaser (or a topple) is. Drives sound and screen. */
+  danger = 0;
+  /** Real seconds since the run began (heartbeat timing ignores slow-mo). */
+  realTime = 0;
+  /** realTime of the last heartbeat, for the vignette pulse. */
+  beatAt = -10;
+  private beatIn = 0.4;
+  private growlIn = 3;
   /** performance.now() when the run ended, or null while it's running. */
   endedAt: number | null = null;
   private readonly on: RunListeners;
@@ -302,6 +310,7 @@ export class Run {
     this.shake *= Math.exp(-realDt * FEEL.shakeDecay);
 
     this.updatePip(dt);
+    this.updateUrgency(realDt);
 
     // The chaser caught Pip (it can happen between taps).
     if (!this.endSent && this.tower.checkCaught(this.clockMs)) this.end();
@@ -314,6 +323,38 @@ export class Run {
         sfx.creak();
         const severity = (lean - FEEL.leanWarn) / (1 - FEEL.leanWarn);
         this.creakIn = FEEL.creakEvery * (1.6 - severity) + Math.random() * 0.4;
+      }
+    }
+  }
+
+  /** Danger, heartbeat and growls: the chase you can hear. */
+  private updateUrgency(realDt: number) {
+    this.realTime += realDt;
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    let target = 0;
+    if (!this.tower.finished) {
+      const gap = this.pip.y - this.chaserY;
+      const chase = clamp(1 - (gap - 0.5) / (FEEL.dangerRange - 0.5));
+      const lean = clamp(
+        (Math.abs(this.tower.lean) - FEEL.leanWarn) / (1 - FEEL.leanWarn)
+      );
+      target = Math.max(chase, lean * 0.8);
+    }
+    this.danger += (target - this.danger) * Math.min(1, realDt * 4);
+    if (this.tower.finished) return;
+    // A heartbeat from the first second, faster and louder as it closes in.
+    this.beatIn -= realDt;
+    if (this.beatIn <= 0) {
+      sfx.heartbeat(this.danger);
+      this.beatAt = this.realTime;
+      this.beatIn =
+        FEEL.beatSlowS + (FEEL.beatFastS - FEEL.beatSlowS) * this.danger;
+    }
+    if (this.danger > 0.5) {
+      this.growlIn -= realDt;
+      if (this.growlIn <= 0) {
+        sfx.growl(this.chaser);
+        this.growlIn = 1.2 + Math.random() * 2.3;
       }
     }
   }

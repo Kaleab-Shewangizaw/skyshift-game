@@ -363,18 +363,24 @@ button {
   }
 }
 
-/* Highwater: lean warning. Opacity is set inline from the lean. */
+/* Highwater: danger vignette. Opacity is set every frame from the danger. */
 .vignette {
   background: radial-gradient(
     ellipse at center,
     transparent 45%,
     rgb(200 20 20 / 0.55) 100%
   );
-  transition: opacity 0.4s;
-  animation: vignette-pulse 1s ease-in-out infinite;
 }
-@keyframes vignette-pulse {
-  50% {
-    filter: brightness(1.5);
+
+/* Highwater: HURRY! shakes. */
+.hurry {
+  animation: hurry 0.35s ease-in-out infinite;
+}
+@keyframes hurry {
+  25% {
+    transform: translateX(-4px) rotate(-2deg) scale(1.04);
+  }
+  75% {
+    transform: translateX(4px) rotate(2deg) scale(0.98);
   }
 }

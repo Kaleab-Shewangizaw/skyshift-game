@@ -37,7 +37,13 @@ export const SIM = {
 
   // --- The chaser (a different one each day) ---
   /** Where it starts, metres (the top of Pip's rock is 0). */
-  chaserStart: -3,
+  chaserStart: -2,
+  /** It's happy this far behind Pip, metres; further back it speeds up. */
+  chaserComfort: 2.5,
+  /** Speed-up per metre beyond the comfort distance (0.35 = +35% per metre). */
+  chaserCatchUp: 0.35,
+  /** Everything chases faster as the run goes on (0.5 = +50% per minute). */
+  chaserRampPerMin: 0.5,
   /** How far it jumps closer for every block you lose (miss or topple), metres. */
   chaserGainPerBlock: 1.0,
   /** How each chaser climbs. Rates are metres per second. */
@@ -74,6 +80,19 @@ export const FEEL = {
 
   /** How fast the drawn chaser catches up with where it really is, 1/s. */
   chaserEase: 9,
+
+  // --- Urgency ---
+  /** Danger starts when the chaser is this close below Pip, metres. */
+  dangerRange: 5.5,
+  /** Seconds between heartbeats when safe, and at full danger. */
+  beatSlowS: 1.0,
+  beatFastS: 0.32,
+  /** Danger (0..1) at which HURRY! shows. */
+  hurryAt: 0.7,
+  /** Constant camera tremble at full danger, metres. */
+  tremble: 0.05,
+  /** Camera push-in at full danger (0.1 = 10% closer). */
+  dangerZoom: 0.1,
 
   // --- Pip ---
   /** Hop from the ledge onto the new top piece, ms. */

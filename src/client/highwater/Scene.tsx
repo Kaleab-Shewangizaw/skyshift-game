@@ -51,11 +51,14 @@ const CameraRig = ({
     const fullH = (viewH * size.height) / availH;
     const tan = Math.tan(((FOV / 2) * Math.PI) / 180);
     // A slight push-in during slow-mo.
-    const target = run.timeScale < 0.9 ? 0.92 : 1;
+    // Pushes in during slow-mo, and as the chaser closes in.
+    const target =
+      (run.timeScale < 0.9 ? 0.92 : 1) * (1 - FEEL.dangerZoom * run.danger);
     zoom.current += (target - zoom.current) * Math.min(1, dt * 5);
     const dist = (fullH / 2 / tan) * zoom.current;
     const t = clock.elapsedTime;
-    const s = run.shake;
+    // Impacts, plus a constant tremble when the chaser is close.
+    const s = run.shake + FEEL.tremble * run.danger * run.danger;
     const sx = Math.sin(t * 47) * s + Math.sin(t * 89) * s * 0.4;
     const sy = Math.cos(t * 53) * s * 0.7;
     // Centre the free area between the HUD bars.

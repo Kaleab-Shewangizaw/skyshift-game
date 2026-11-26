@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeRng } from '../rng.ts';
 import { sincos } from './detmath.ts';
 import { dailyConfig, practiceConfig } from './daily.ts';
-import { Tower, makeConfig, simulate } from './sim.ts';
+import { Tower, chaserSpeed, makeConfig, simulate } from './sim.ts';
 import { SIM } from './tuning.ts';
 
 // The swing and stacking rules, with no flood to get in the way.
@@ -198,16 +198,20 @@ void test('a missed block lets the chaser jump one block-gain closer', () => {
   assert.ok(
     Math.abs((e?.chaserY ?? 0) - (before + SIM.chaserGainPerBlock)) < 1e-12
   );
-  // And it keeps climbing from there.
-  assert.ok(Math.abs(tower.chaserY(t + 1000) - (e!.chaserY + BLOB)) < 1e-12);
+  // And it keeps climbing from there, at its (rubber-banded) speed.
+  const speed = chaserSpeed(t, e!.height - e!.chaserY);
+  assert.ok(
+    Math.abs(tower.chaserY(t + 1000) - (e!.chaserY + BLOB * speed)) < 1e-9
+  );
 });
 
 void test('toppled blocks each let it jump closer', () => {
   const tower = new Tower(makeConfig(1234, null, 'blob'));
   dropAt(tower, 0);
+  // (The jump may well catch Pip on the spot: that's allowed.)
   const e = [0.7, 1.4, 2.1]
-    .map((x) => dropAt(tower, x))
-    .find((d) => d.toppled.length);
+    .map((x) => tower.drop(timeFor(tower, x)))
+    .find((d) => d && d.toppled.length);
   assert.ok(e);
   assert.equal(e.gain, SIM.chaserGainPerBlock * e.toppled.length);
 });
@@ -251,6 +255,35 @@ void test('a mistake that brings the chaser up to Pip catches Pip at once', () =
   assert.equal(e?.result, 'miss');
   assert.equal(e?.outcome, 'caught');
   assert.equal(tower.endT, t);
+});
+
+void test('the further behind, the faster it climbs (it never falls far back)', () => {
+  assert.equal(chaserSpeed(0, SIM.chaserComfort), 1);
+  assert.equal(chaserSpeed(0, 0), 1);
+  assert.ok(
+    Math.abs(
+      chaserSpeed(0, SIM.chaserComfort + 4) - (1 + 4 * SIM.chaserCatchUp)
+    ) < 1e-12
+  );
+  // A tall, fast tower: build 12 perfect blocks as quickly as possible.
+  const tower = blob();
+  for (let i = 0; i < 12; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+  const t = tower.nextDropAt;
+  assert.ok(tower.height - tower.chaserY(t) < 6, 'the chaser kept up');
+});
+
+void test('the chase gets faster as the run goes on', () => {
+  assert.ok(chaserSpeed(60_000, 0) > chaserSpeed(0, 0));
+  assert.ok(
+    Math.abs(chaserSpeed(60_000, 0) - (1 + SIM.chaserRampPerMin)) < 1e-12
+  );
+});
+
+void test('stop tapping on a tall tower and it catches Pip within seconds', () => {
+  const tower = blob();
+  for (let i = 0; i < 12; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+  const last = tower.nextDropAt - SIM.dropGapMs;
+  assert.ok(tower.caughtAt() - last < 15_000);
 });
 
 void test('each chaser climbs in its own way', () => {

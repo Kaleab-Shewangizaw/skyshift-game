@@ -111,6 +111,14 @@ export type SimResult = {
 /** The rock Pip starts on, as a support level. */
 const BASE = { x: 0, w: SIM.baseW };
 
+/**
+ * How fast the chaser climbs from time t when it is `behind` metres below
+ * Pip: it never falls far back (it speeds up), and it speeds up with time.
+ */
+export const chaserSpeed = (t: number, behind: number): number =>
+  (1 + (SIM.chaserRampPerMin * t) / 60_000) *
+  (1 + SIM.chaserCatchUp * Math.max(0, behind - SIM.chaserComfort));
+
 /** How far ahead caughtAt() looks, ms. */
 const CATCH_HORIZON_MS = 20 * 60 * 1000;
 
@@ -161,6 +169,11 @@ export class Tower {
   /** Chaser height at chaserT, not counting its wobble. */
   private chaserBase: number = SIM.chaserStart;
   private chaserT = 0;
+  /**
+   * Speed multiplier for the chaser since chaserT: the run's age and how far
+   * behind it is, both fixed at chaserT so the climb stays closed-form.
+   */
+  private chaserMul = 1;
   /** Cached result of caughtAt() until the next drop. */
   private caughtCache: number | null = null;
 
@@ -203,7 +216,9 @@ export class Tower {
     if (this.endT !== null) t = Math.min(t, this.endT);
     const last = this.lastT ?? 0;
     return (
-      this.chaserBase + climbed(kind, this.chaserT, t, last) + wobble(kind, t)
+      this.chaserBase +
+      this.chaserMul * climbed(kind, this.chaserT, t, last) +
+      wobble(kind, t)
     );
   }
 
@@ -318,8 +333,10 @@ export class Tower {
     const gain = SIM.chaserGainPerBlock * lostBlocks;
     const kind = this.config.chaser;
     if (kind !== null)
-      this.chaserBase += climbed(kind, this.chaserT, t, prevDrop) + gain;
+      this.chaserBase +=
+        this.chaserMul * climbed(kind, this.chaserT, t, prevDrop) + gain;
     this.chaserT = t;
+    this.chaserMul = chaserSpeed(t, this.height - this.chaserBase);
     this.caughtCache = null;
     // A jump (or a topple dropping Pip) can mean it has Pip right now.
     this.checkCaught(t);

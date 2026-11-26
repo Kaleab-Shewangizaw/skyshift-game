@@ -180,6 +180,25 @@ export const sfx = {
     }
   },
 
+  /** Lub-dub, louder and sharper with danger (0..1). */
+  heartbeat: (danger: number) => {
+    const k = 0.25 + danger * 0.75;
+    tone(62, 0.14, 0.45 * k, { slideTo: 45 });
+    burst(0.06, 'lowpass', 180, 0.25 * k);
+    tone(52, 0.18, 0.35 * k, { slideTo: 38, delay: 0.17 });
+  },
+
+  /** The chaser, close and getting closer. */
+  growl: (chaser: 'blob' | 'golem' | 'bats' | 'shadow') => {
+    if (chaser === 'bats')
+      [0, 0.06].forEach((d) =>
+        tone(2800, 0.05, 0.03, { type: 'square', delay: d })
+      );
+    else if (chaser === 'golem') burst(0.6, 'lowpass', 140, 0.35);
+    else if (chaser === 'blob') tone(120, 0.35, 0.12, { slideTo: 80 });
+    else burst(0.7, 'bandpass', 300, 0.2, { q: 1.5, sweepTo: 900 });
+  },
+
   /** Pip hops. */
   hop: () => tone(380, 0.12, 0.08, { type: 'triangle', slideTo: 760 }),
 
