@@ -12,10 +12,10 @@ type Look = {
 };
 
 export const LOOKS: Record<Chaser, Look> = {
-  blob: { body: '#7bd64a', eye: '#ffffff', sky: '#a9dcef', ground: '#8bb174' },
-  golem: { body: '#8a8178', eye: '#ffa62b', sky: '#ead8b8', ground: '#b5a27f' },
-  bats: { body: '#2d2440', eye: '#ff4d6d', sky: '#7f6fa8', ground: '#4f6b4a' },
-  shadow: {
+  gloop: { body: '#7bd64a', eye: '#ffffff', sky: '#a9dcef', ground: '#8bb174' },
+  brute: { body: '#8a8178', eye: '#ffa62b', sky: '#ead8b8', ground: '#b5a27f' },
+  swarm: { body: '#2d2440', eye: '#ff4d6d', sky: '#7f6fa8', ground: '#4f6b4a' },
+  stalker: {
     body: '#1b1630',
     eye: '#e8f0ff',
     sky: '#9fb0d0',

@@ -1,5 +1,5 @@
 import { dayNumber, isDateKey } from './day.ts';
-import { chapterLabel, dailyConfig } from './outclimb/daily.ts';
+import { alienLine, dailyConfig } from './outclimb/daily.ts';
 
 export const GAME_IDS = ['outclimb'] as const;
 export type GameId = (typeof GAME_IDS)[number];
@@ -11,12 +11,12 @@ export const GAME_NAMES: Record<GameId, string> = {
 };
 
 export const GAME_TAGLINES: Record<GameId, string> = {
-  outclimb: 'Something is climbing after Pip. Stack blocks, fast and true.',
+  outclimb: 'Aliens are climbing after Pip. Work the crane. Build the way up.',
 };
 
-/** "Outclimb · Day 9 · 🦇 Bat Day" */
+/** "Outclimb · Day 9 · 🦇 Swarm → 🗿 Brute → 👁️ Stalker" */
 export const postTitle = (game: GameId, dateKey: string): string =>
-  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${chapterLabel(dailyConfig(dateKey).chaser)}`;
+  `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${alienLine(dailyConfig(dateKey))}`;
 
 /** Stored as the post's postData when the post is created. */
 export type PostMeta = { game: GameId; dateKey: string };

@@ -11,7 +11,7 @@ import { dayStars, starTargets, starsFor } from '../../shared/outclimb/bots';
 import {
   CHASERS,
   CHASER_INFO,
-  chapterLabel,
+  alienLine,
   dailyConfig,
   practiceConfig,
   type Chaser,
@@ -181,11 +181,9 @@ export const OutclimbGame = (props: GameProps) => {
   // Stars for this run: the day's targets, or the practice run's own.
   const stars = useMemo(
     () =>
-      run.config.pieceCount === null
-        ? []
-        : official || mode.kind !== 'play'
-          ? dayStars(state.dateKey, dailyConfig(state.dateKey))
-          : starTargets(run.config),
+      official || mode.kind !== 'play'
+        ? dayStars(state.dateKey, dailyConfig(state.dateKey))
+        : starTargets(run.config),
     [run, official, mode.kind, state.dateKey]
   );
 
@@ -287,7 +285,7 @@ export const OutclimbGame = (props: GameProps) => {
         el.textContent =
           run.tower.outcome === 'caught'
             ? 'caught!'
-            : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'bats' ? 's' : ''}`;
+            : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
         el.style.color = gap < FEEL.pipPanicGap ? '#ff6b5b' : '';
       }
       raf = requestAnimationFrame(tick);
@@ -413,7 +411,7 @@ export const OutclimbGame = (props: GameProps) => {
           <div className="card sheet-in w-full max-w-xs p-4 text-center">
             <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
               {hud.outcome === 'caught'
-                ? `The ${info.name.toLowerCase()}${chaser === 'bats' ? 's' : ''} got Pip`
+                ? `The ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''} got Pip`
                 : 'Pip escaped!'}
             </p>
             <p className="text-4xl font-black text-stone-800">
@@ -468,7 +466,7 @@ export const OutclimbGame = (props: GameProps) => {
           <div className="card sheet-in w-full max-w-sm p-5 text-center">
             <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
               Day {dailyConfig(state.dateKey).chapter} ·{' '}
-              {chapterLabel(dailyConfig(state.dateKey).chaser)}
+              {alienLine(dailyConfig(state.dateKey))}
             </p>
             <h1 className="text-4xl font-black text-stone-800">Outclimb</h1>
             <p className="mt-1 text-sm text-stone-600">

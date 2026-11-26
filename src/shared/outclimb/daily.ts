@@ -1,79 +1,68 @@
 import { addDays, dayNumber } from '../day.ts';
 import { hashString, makeRng, rngInt } from '../rng.ts';
 import { CHASERS, type Chaser } from './chasers.ts';
-import { makeConfig, type SimConfig } from './sim.ts';
+import { pieceCount, type Building, type SimConfig } from './sim.ts';
 import { SIM } from './tuning.ts';
 
-// Each UTC day is a chapter: who's chasing Pip, a line of story, the same
-// swing for everyone. (Phase 2 adds piece types, the weekly difficulty curve
-// and stars.)
+// Each UTC day is a chapter of the invasion: three buildings, an alien on
+// each (escalating: the third is the hardest), harder later in the week.
 
 export { CHASERS, type Chaser };
 
-export const CHASER_INFO: Record<
+export const ALIEN_INFO: Record<
   Chaser,
-  { name: string; emoji: string; stories: readonly string[] }
+  { name: string; emoji: string; sting: string; blurb: string }
 > = {
-  blob: {
-    name: 'Blob',
+  gloop: {
+    name: 'Gloop',
     emoji: '🟢',
-    stories: [
-      'Something green escaped from the lab downstairs. It climbs, and it’s hungry.',
-      'The blob is back. It never hurries, and it never stops.',
-      'Squelch. Squelch. Squelch. Don’t look down.',
-    ],
+    sting: 'THE GLOOP',
+    blurb: 'Slow, steady, never stops.',
   },
-  golem: {
-    name: 'Golem',
-    emoji: '🪨',
-    stories: [
-      'Pip woke the quarry golem. It’s slow, but it jumps.',
-      'Rocks don’t forgive. This one leaps when you least expect it.',
-      'Stomp, wait, LEAP. Keep stacking.',
-    ],
+  brute: {
+    name: 'Brute',
+    emoji: '🗿',
+    sting: 'THE BRUTE',
+    blurb: 'Waits… then leaps.',
   },
-  bats: {
-    name: 'Bat',
+  swarm: {
+    name: 'Swarm',
     emoji: '🦇',
-    stories: [
-      'Pip disturbed a cave full of bats. Fast, flappy and very rude.',
-      'A cloud of bats is coming up the tower. Don’t dawdle.',
-      'They flutter, they swoop, they gain on every slip.',
-    ],
+    sting: 'THE SWARM',
+    blurb: 'Fast and twitchy.',
   },
-  shadow: {
-    name: 'Shadow',
-    emoji: '👤',
-    stories: [
-      'Pip’s own shadow came loose. It speeds up whenever Pip hesitates.',
-      'Keep moving. The shadow loves a pause.',
-      'Wait too long and the shadow comes running.',
-    ],
+  stalker: {
+    name: 'Stalker',
+    emoji: '👁️',
+    sting: 'THE STALKER',
+    blurb: 'Hesitate and it pounces.',
   },
 };
 
-export type DayConfig = SimConfig & {
-  chapter: number;
+/** Kept for older call sites: the name and emoji of each alien. */
+export const CHASER_INFO = ALIEN_INFO;
+
+const STORIES = [
+  'Day of the invasion. The ships are over downtown and Pip is still up there.',
+  'They’re in the business district now. Get Pip over the rooftops.',
+  'The harbour fell at dawn. Pip’s heading inland, one roof at a time.',
+  'Power’s out across the city. Your crane still runs. Pip still climbs.',
+  'They hunt by sound. Keep the crane moving.',
+  'Another night, another skyline. Pip waves from the roof. Go.',
+  'The tallest towers are the safest. That’s the plan, anyway.',
+  'Three buildings to the evacuation point. They’ve seen Pip.',
+];
+
+export type DayBuilding = Building & {
   chaser: Chaser;
-  story: string;
+  /** Which building style to draw. */
+  look: number;
 };
 
-const withChaser = (
-  seed: number,
-  pieceCount: number | null,
-  chaser: Chaser,
-  chapter: number,
-  speed: number
-): DayConfig => {
-  const info = CHASER_INFO[chaser];
-  const story =
-    info.stories[rngInt(makeRng(seed ^ 0x5eed), 0, info.stories.length - 1)]!;
-  return {
-    ...makeConfig(seed, pieceCount, chaser, speed),
-    chapter,
-    chaser,
-    story,
-  };
+export type DayConfig = Omit<SimConfig, 'buildings'> & {
+  chapter: number;
+  story: string;
+  buildings: DayBuilding[];
 };
 
 /** UTC weekday, 0 = Sunday. */
@@ -85,80 +74,101 @@ export const daySpeed = (dateKey: string): number =>
   SIM.weekSpeed[weekday(dateKey)]!;
 
 /**
- * Who can chase on each weekday (Sunday first): the gentle ones early in the
- * week, the shadow only on the hard days.
+ * Who can chase on each building, by weekday (Sunday first). Later buildings
+ * get tougher aliens; the Stalker only shows up at the weekend.
  */
-const WEEK_POOLS: readonly (readonly Chaser[])[] = [
-  ['bats', 'shadow'],
-  ['blob', 'golem'],
-  ['blob', 'golem'],
-  ['blob', 'golem', 'bats'],
-  ['blob', 'golem', 'bats'],
-  ['blob', 'golem', 'bats'],
-  ['golem', 'bats', 'shadow'],
+const POOLS: readonly (readonly (readonly Chaser[])[])[] = [
+  [['brute', 'swarm'], ['swarm', 'stalker'], ['stalker']],
+  [['gloop'], ['gloop', 'brute'], ['brute', 'swarm']],
+  [['gloop'], ['gloop', 'brute'], ['brute', 'swarm']],
+  [
+    ['gloop', 'brute'],
+    ['brute', 'swarm'],
+    ['swarm', 'brute'],
+  ],
+  [
+    ['gloop', 'brute'],
+    ['brute', 'swarm'],
+    ['swarm', 'brute'],
+  ],
+  [
+    ['gloop', 'brute'],
+    ['brute', 'swarm'],
+    ['swarm', 'brute'],
+  ],
+  [
+    ['gloop', 'swarm'],
+    ['swarm', 'brute'],
+    ['stalker', 'swarm'],
+  ],
 ];
 
-/** The day's chaser from its weekday pool, before the no-repeat rule. */
-const rawChaser = (dateKey: string): Chaser => {
-  const pool = WEEK_POOLS[weekday(dateKey)]!;
-  return pool[hashString(`outclimb-chaser:${dateKey}`) % pool.length]!;
+const BUILDING_LOOKS = 4;
+
+const makeBuildings = (
+  seed: number,
+  day: number,
+  speed: number
+): DayBuilding[] => {
+  const rng = makeRng(seed ^ 0xb1d6);
+  const out: DayBuilding[] = [];
+  SIM.buildingSizes.forEach((size, i) => {
+    const pool = POOLS[day]![Math.min(i, 2)]!;
+    let chaser = pool[rngInt(rng, 0, pool.length - 1)]!;
+    // Not the same alien twice in a row, if the pool allows.
+    const prev = out[i - 1]?.chaser;
+    if (chaser === prev && pool.length > 1)
+      chaser = pool[(pool.indexOf(chaser) + 1) % pool.length]!;
+    out.push({
+      size,
+      chaser,
+      speed: speed * (1 + SIM.buildingEscalation * i),
+      look: rngInt(rng, 0, BUILDING_LOOKS - 1),
+    });
+  });
+  return out;
 };
 
-/** Day 1 of the game; the no-repeat rule is applied forward from here. */
-const FIRST_DAY = '2026-11-25';
-const chaserCache = new Map<string, Chaser>();
-
-/** The day's chaser: from its weekday pool, never the same as yesterday's. */
-export const dayChaser = (dateKey: string): Chaser => {
-  const cached = chaserCache.get(dateKey);
-  if (cached) return cached;
-  // Walk forward from day 1 (or from the latest day already worked out).
-  let d = FIRST_DAY;
-  let prev: Chaser | null = null;
-  if (dateKey < FIRST_DAY) return rawChaser(dateKey);
-  for (
-    let back = addDays(dateKey, -1);
-    back >= FIRST_DAY;
-    back = addDays(back, -1)
-  ) {
-    const hit = chaserCache.get(back);
-    if (hit) {
-      d = addDays(back, 1);
-      prev = hit;
-      break;
-    }
-  }
-  for (; d <= dateKey; d = addDays(d, 1)) {
-    const pool = WEEK_POOLS[weekday(d)]!;
-    let pick = rawChaser(d);
-    if (pick === prev && pool.length > 1)
-      pick = pool[(pool.indexOf(pick) + 1) % pool.length]!;
-    chaserCache.set(d, pick);
-    prev = pick;
-  }
-  return chaserCache.get(dateKey)!;
-};
+const build = (
+  seed: number,
+  day: number,
+  speed: number,
+  chapter: number
+): DayConfig => ({
+  seed,
+  swingAmp: SIM.swingAmp,
+  swingPeriodMs: SIM.swingPeriodMs,
+  buildings: makeBuildings(seed, day, speed),
+  chapter,
+  story: STORIES[rngInt(makeRng(seed ^ 0x5eed), 0, STORIES.length - 1)]!,
+});
 
 /** Today's chapter. */
 export const dailyConfig = (dateKey: string): DayConfig =>
-  withChaser(
+  build(
     hashString(`outclimb:${dateKey}`),
-    SIM.officialPieces,
-    dayChaser(dateKey),
-    dayNumber(dateKey),
-    daySpeed(dateKey)
+    weekday(dateKey),
+    daySpeed(dateKey),
+    dayNumber(dateKey)
   );
 
-/** Endless practice: a random swing and (unless chosen) a random chaser. */
-export const practiceConfig = (seed: number, chaser?: Chaser): DayConfig =>
-  withChaser(
-    seed,
-    null,
-    chaser ?? CHASERS[seed % CHASERS.length]!,
-    0,
-    SIM.practiceSpeed
-  );
+/**
+ * Practice: a random seed on a midweek day. `alien` (local testing) puts the
+ * same alien on every building.
+ */
+export const practiceConfig = (seed: number, alien?: Chaser): DayConfig => {
+  const c = build(seed, 3, SIM.practiceSpeed, 0);
+  if (alien) for (const b of c.buildings) b.chaser = alien;
+  return c;
+};
 
-/** "🦇 Bat Day" */
-export const chapterLabel = (chaser: Chaser): string =>
-  `${CHASER_INFO[chaser].emoji} ${CHASER_INFO[chaser].name} Day`;
+/** "🦇 Swarm → 🗿 Brute → 👁️ Stalker" */
+export const alienLine = (c: DayConfig): string =>
+  c.buildings
+    .map((b) => `${ALIEN_INFO[b.chaser].emoji} ${ALIEN_INFO[b.chaser].name}`)
+    .join(' → ');
+
+export const totalPieces = (c: DayConfig): number => pieceCount(c) ?? 0;
+
+/** Yesterday, for "go to today" links and teasers. */
+export const yesterday = (dateKey: string): string => addDays(dateKey, -1);

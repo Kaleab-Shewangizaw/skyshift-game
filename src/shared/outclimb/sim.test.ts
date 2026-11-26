@@ -183,12 +183,12 @@ void test('official runs end, survived, after the official piece count', () => {
 
 // --- The chaser ---
 
-const blob = () => new Tower(makeConfig(1234, null, 'blob'));
-const BLOB = SIM.chasers.blob.rate;
+const gloop = () => new Tower(makeConfig(1234, null, 'gloop'));
+const GLOOP = SIM.chasers.gloop.rate;
 
-void test('the blob climbs steadily from its start', () => {
-  const tower = blob();
-  const rate = BLOB * tower.config.speed;
+void test('the gloop climbs steadily from its start', () => {
+  const tower = gloop();
+  const rate = GLOOP * tower.current.speed;
   assert.equal(tower.chaserY(0), SIM.chaserStart);
   assert.ok(
     Math.abs(tower.chaserY(4000) - (SIM.chaserStart + 4 * rate)) < 1e-12
@@ -196,7 +196,7 @@ void test('the blob climbs steadily from its start', () => {
 });
 
 void test('a missed block lets the chaser jump one block-gain closer', () => {
-  const tower = blob();
+  const tower = gloop();
   dropAt(tower, 0);
   const t = timeFor(tower, 2.3);
   const before = tower.chaserY(t);
@@ -210,7 +210,7 @@ void test('a missed block lets the chaser jump one block-gain closer', () => {
 });
 
 void test('toppled blocks each let it jump closer', () => {
-  const tower = blob();
+  const tower = gloop();
   dropAt(tower, 0);
   // (The jump may well catch Pip on the spot: that's allowed.)
   const e = [0.7, 1.4, 2.1]
@@ -221,7 +221,7 @@ void test('toppled blocks each let it jump closer', () => {
 });
 
 void test('a PERFECT stuns the alien and knocks it down', () => {
-  const tower = blob();
+  const tower = gloop();
   const t = timeFor(tower, 0);
   const before = tower.chaserY(t);
   const e = tower.drop(t);
@@ -238,7 +238,7 @@ void test('knockback grows with the combo, up to a cap', () => {
   assert.equal(perfectKnock(1), SIM.perfectKnock);
   assert.equal(perfectKnock(2), SIM.perfectKnock + SIM.perfectKnockPerCombo);
   assert.equal(perfectKnock(50), SIM.perfectKnockMax);
-  const tower = blob();
+  const tower = gloop();
   const knocks = [0, 1, 2].map(
     () => dropAt(tower, tower.stack.at(-1)?.x ?? 0).knock
   );
@@ -246,17 +246,17 @@ void test('knockback grows with the combo, up to a cap', () => {
 });
 
 void test('with no taps, the chaser catches Pip on the rock', () => {
-  const cfg = makeConfig(1, SIM.officialPieces, 'blob');
+  const cfg = makeConfig(1, SIM.officialPieces, 'gloop');
   const r = simulate([], cfg);
   assert.equal(r.outcome, 'caught');
   // On the 10 ms grid, at the first moment it reaches the rock top.
-  const exact = (-SIM.chaserStart / (BLOB * cfg.speed)) * 1000;
+  const exact = (-SIM.chaserStart / (GLOOP * cfg.buildings[0]!.speed)) * 1000;
   assert.ok(r.endT !== null && r.endT >= exact && r.endT < exact + 10);
   assert.equal(r.score, 0);
 });
 
 void test('caught mid-run: later taps are ignored and no bonus is paid', () => {
-  const cfg = makeConfig(1234, SIM.officialPieces, 'blob');
+  const cfg = makeConfig(1234, SIM.officialPieces, 'gloop');
   const tower = new Tower(cfg);
   const times = [timeFor(tower, 0)];
   tower.drop(times[0]!);
@@ -275,7 +275,7 @@ void test('caught mid-run: later taps are ignored and no bonus is paid', () => {
 });
 
 void test('a mistake that brings the chaser up to Pip catches Pip at once', () => {
-  const tower = blob();
+  const tower = gloop();
   dropAt(tower, 0);
   // Wait until the chaser is less than one block-gain below Pip, then miss.
   let t = tower.caughtAt() - 2000;
@@ -295,7 +295,7 @@ void test('the rubber band only pulls from far behind, and gently', () => {
 });
 
 void test('a player playing well visibly pulls away', () => {
-  const tower = blob();
+  const tower = gloop();
   const gaps: number[] = [];
   for (let i = 0; i < 12; i++) {
     const e = dropAt(tower, tower.stack.at(-1)?.x ?? 0);
@@ -305,34 +305,34 @@ void test('a player playing well visibly pulls away', () => {
 });
 
 void test('stop tapping and it still comes for Pip', () => {
-  const tower = blob();
+  const tower = gloop();
   for (let i = 0; i < 12; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
   assert.ok(tower.caughtAt() < Infinity);
 });
 
 void test('each chaser climbs in its own way', () => {
-  const at = (kind: 'blob' | 'golem' | 'bats' | 'shadow', t: number) =>
+  const at = (kind: 'gloop' | 'brute' | 'swarm' | 'stalker', t: number) =>
     new Tower(makeConfig(1, null, kind)).chaserY(t);
   // Golem: still for most of a period, then a big leap.
-  const g = SIM.chasers.golem;
-  assert.equal(at('golem', 100), at('golem', g.leapEveryMs - g.leapMs - 1));
-  assert.ok(at('golem', g.leapEveryMs) - at('golem', 0) > 0.6);
+  const g = SIM.chasers.brute;
+  assert.equal(at('brute', 100), at('brute', g.leapEveryMs - g.leapMs - 1));
+  assert.ok(at('brute', g.leapEveryMs) - at('brute', 0) > 0.6);
   // Bats: not monotonic (they flutter).
-  const bats = Array.from({ length: 40 }, (_, i) => at('bats', i * 50));
+  const bats = Array.from({ length: 40 }, (_, i) => at('swarm', i * 50));
   assert.ok(bats.some((y, i) => i > 0 && y < bats[i - 1]!));
   // Shadow: slow just after a drop, faster the longer you wait.
-  const early = at('shadow', 500) - at('shadow', 0);
-  const late = at('shadow', 6000) - at('shadow', 5500);
+  const early = at('stalker', 500) - at('stalker', 0);
+  const late = at('stalker', 6000) - at('stalker', 5500);
   assert.ok(late > early * 2);
   // A drop resets the shadow's speed-up.
-  const t = new Tower(makeConfig(1, null, 'shadow'));
+  const t = new Tower(makeConfig(1, null, 'stalker'));
   t.drop(5000);
   const afterDrop = t.chaserY(5500) - t.chaserY(5000);
   assert.ok(afterDrop < late);
 });
 
 void test('caught time is the same whether found live or in a replay', () => {
-  for (const kind of ['blob', 'golem', 'bats', 'shadow'] as const) {
+  for (const kind of ['gloop', 'brute', 'swarm', 'stalker'] as const) {
     const cfg = makeConfig(99, SIM.officialPieces, kind);
     const live = new Tower(cfg);
     const times: number[] = [];
@@ -365,19 +365,32 @@ void test('surviving pays the survival and combo bonuses', () => {
   assert.ok(r.score > r.height + SIM.survivalBonus);
 });
 
-void test('daily chapters: deterministic, never the same chaser two days running', () => {
+void test('daily chapters: 3 escalating buildings, the Stalker only at weekends', () => {
   assert.deepEqual(dailyConfig('2026-12-01'), dailyConfig('2026-12-01'));
-  let prev = '';
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 28; i++) {
     const d = new Date(Date.UTC(2026, 10, 25 + i)).toISOString().slice(0, 10);
     const c = dailyConfig(d);
-    assert.notEqual(c.chaser, prev, d);
-    assert.equal(c.pieceCount, SIM.officialPieces);
+    assert.deepEqual(
+      c.buildings.map((b) => b.size),
+      [...SIM.buildingSizes]
+    );
+    // Later buildings are faster.
+    assert.ok(c.buildings[2]!.speed > c.buildings[0]!.speed);
+    const wd = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (wd !== 0 && wd !== 6)
+      assert.ok(
+        c.buildings.every((b) => b.chaser !== 'stalker'),
+        d
+      );
+    // Never the same alien twice in a row within a day (when there's a choice).
+    for (let k = 1; k < 3; k++)
+      if (c.buildings[k]!.chaser === c.buildings[k - 1]!.chaser)
+        assert.equal(c.buildings[k]!.chaser, 'stalker', d);
     assert.ok(c.story.length > 0);
-    prev = c.chaser;
   }
-  assert.equal(practiceConfig(7, 'bats').chaser, 'bats');
-  assert.equal(practiceConfig(7).pieceCount, null);
+  assert.ok(
+    practiceConfig(7, 'swarm').buildings.every((b) => b.chaser === 'swarm')
+  );
 });
 
 // --- Balance (bots tap every 2.5 s) ---
@@ -411,7 +424,7 @@ void test('balance: bots are deterministic and replay exactly', () => {
 });
 
 void test('weekly curve: Mon/Tue easy, Wed–Fri medium, Sat hard, Sun hardest', () => {
-  const speed = (d: string) => dailyConfig(d).speed;
+  const speed = (d: string) => dailyConfig(d).buildings[0]!.speed;
   // 2026-11-30 is a Monday.
   const [mon, tue, wed, thu, fri, sat, sun] = [0, 1, 2, 3, 4, 5, 6].map((i) =>
     speed(new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10))
@@ -427,4 +440,68 @@ void test('star targets rise with accuracy and are the same every time', () => {
   assert.equal(stars.length, STAR_ACCURACY.length);
   assert.ok(stars[0] > 0 && stars[0] <= stars[1] && stars[1] <= stars[2]);
   assert.deepEqual(starTargets(cfg), stars);
+});
+
+// --- Buildings ---
+
+/** A run of two small buildings, so tests reach the roof quickly. */
+const twoBuildings = () =>
+  new Tower({
+    ...makeConfig(1234, null, 'gloop'),
+    buildings: [
+      { size: 3, chaser: 'gloop', speed: 1 },
+      { size: 3, chaser: 'swarm', speed: 1 },
+    ],
+  });
+
+void test('topping a building starts the next one on the roof, after a pause', () => {
+  const tower = twoBuildings();
+  dropAt(tower, 0);
+  const second = dropAt(tower, 0.4);
+  const e = dropAt(tower, second.topX);
+  assert.ok(e.buildingDone);
+  assert.equal(e.building, 0);
+  const roof = 3 * SIM.blockH;
+  assert.ok(Math.abs(tower.baseY - roof) < 1e-12);
+  assert.equal(tower.height, tower.baseY);
+  assert.equal(tower.building, 1);
+  // Fresh base: no lean, no blocks.
+  assert.equal(tower.lean, 0);
+  assert.equal(tower.stack.length, 0);
+  // The rooftop transition: no drop before it's over, the new alien still.
+  assert.equal(tower.nextDropAt, e.t + SIM.transitionMs);
+  assert.equal(tower.current.chaser, 'swarm');
+  const start = tower.chaserY(e.t + 100);
+  assert.ok(
+    Math.abs(start - (roof + SIM.chaserStart)) < SIM.chasers.swarm.jitter + 1e-9
+  );
+  assert.ok(tower.caughtAt() > e.t + SIM.transitionMs);
+  // The next block lands on the new roof.
+  const next = dropAt(tower, 0);
+  assert.equal(next.building, 1);
+  assert.ok(Math.abs(next.baseY - roof) < 1e-12);
+  assert.ok(Math.abs(next.height - (roof + SIM.blockH)) < 1e-12);
+});
+
+void test('surviving means topping every building', () => {
+  const tower = twoBuildings();
+  for (let i = 0; i < 5; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+  assert.equal(tower.outcome, 'running');
+  const last = dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+  assert.ok(last.buildingDone);
+  assert.equal(last.outcome, 'survived');
+  assert.ok(Math.abs(tower.height - 6 * SIM.blockH) < 1e-9);
+});
+
+void test('a grapple burst every few combo steps knocks the alien further back', () => {
+  const tower = gloop();
+  const events = Array.from({ length: SIM.grappleEvery + 1 }, () =>
+    dropAt(tower, tower.stack.at(-1)?.x ?? 0)
+  );
+  const burst = events[SIM.grappleEvery - 1]!;
+  assert.equal(burst.combo, SIM.grappleEvery);
+  assert.ok(burst.grapple);
+  assert.equal(burst.knock, perfectKnock(SIM.grappleEvery) + SIM.grappleBurstM);
+  assert.ok(!events[SIM.grappleEvery]!.grapple);
+  assert.ok(events.slice(0, SIM.grappleEvery - 1).every((e) => !e.grapple));
 });

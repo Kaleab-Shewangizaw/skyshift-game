@@ -52,6 +52,14 @@ export const SIM = {
   /** Speed for practice runs. */
   practiceSpeed: 1.3,
 
+  // --- Buildings ---
+  /** Blocks per building in an official run (a run is these buildings). */
+  buildingSizes: [8, 8, 9],
+  /** Rooftop transition between buildings: no drops, the alien paused, ms. */
+  transitionMs: 3000,
+  /** Each later building's alien climbs this much faster (0.1 = +10%). */
+  buildingEscalation: 0.1,
+
   // --- PERFECT fights back ---
   /** A PERFECT stuns the alien for this long, ms. */
   perfectStunMs: 1000,
@@ -61,19 +69,23 @@ export const SIM = {
   perfectKnockPerCombo: 0.25,
   /** ...up to this much in one go. */
   perfectKnockMax: 3,
+  /** Every this many combo steps, a grapple burst... */
+  grappleEvery: 5,
+  /** ...knocks the alien back this much more, metres. */
+  grappleBurstM: 3,
 
   /** How far it jumps closer for every block you lose (miss or topple), metres. */
   chaserGainPerBlock: 1.0,
   /** How each chaser climbs. Rates are metres per second. */
   chasers: {
     /** Steady. */
-    blob: { rate: 0.3 },
+    gloop: { rate: 0.3 },
     /** Holds still, then leaps a whole period's climb at once. */
-    golem: { rate: 0.28, leapEveryMs: 2600, leapMs: 350 },
+    brute: { rate: 0.28, leapEveryMs: 2600, leapMs: 350 },
     /** Fast, and flutters up and down by `jitter` metres. */
-    bats: { rate: 0.34, jitter: 0.35, jitterPeriodMs: 1300 },
+    swarm: { rate: 0.34, jitter: 0.35, jitterPeriodMs: 1300 },
     /** Starts slow after each drop, speeds up by `extra` over `rampMs`. */
-    shadow: { rate: 0.18, extra: 0.3, rampMs: 3000 },
+    stalker: { rate: 0.18, extra: 0.3, rampMs: 3000 },
   },
   // --- Bot players (balance tests and star targets) ---
   /** Seconds between a bot's taps, ms. */

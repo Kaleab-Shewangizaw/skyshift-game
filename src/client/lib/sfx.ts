@@ -162,14 +162,14 @@ export const sfx = {
   whoosh: () => burst(0.5, 'bandpass', 1800, 0.25, { q: 1.5, sweepTo: 300 }),
 
   /** The chaser jumps closer after a lost block. */
-  lunge: (chaser: 'blob' | 'golem' | 'bats' | 'shadow') => {
-    if (chaser === 'blob') {
+  lunge: (chaser: 'gloop' | 'brute' | 'swarm' | 'stalker') => {
+    if (chaser === 'gloop') {
       [0, 0.08].forEach((d) => tone(160, 0.2, 0.25, { slideTo: 90, delay: d }));
       burst(0.3, 'lowpass', 400, 0.35);
-    } else if (chaser === 'golem') {
+    } else if (chaser === 'brute') {
       tone(60, 0.5, 0.5, { slideTo: 35 });
       burst(0.5, 'lowpass', 250, 0.6);
-    } else if (chaser === 'bats') {
+    } else if (chaser === 'swarm') {
       [0, 0.05, 0.11, 0.16].forEach((d, i) =>
         tone(2400 + i * 300, 0.06, 0.05, { type: 'square', delay: d })
       );
@@ -189,13 +189,13 @@ export const sfx = {
   },
 
   /** The chaser, close and getting closer. */
-  growl: (chaser: 'blob' | 'golem' | 'bats' | 'shadow') => {
-    if (chaser === 'bats')
+  growl: (chaser: 'gloop' | 'brute' | 'swarm' | 'stalker') => {
+    if (chaser === 'swarm')
       [0, 0.06].forEach((d) =>
         tone(2800, 0.05, 0.03, { type: 'square', delay: d })
       );
-    else if (chaser === 'golem') burst(0.6, 'lowpass', 140, 0.35);
-    else if (chaser === 'blob') tone(120, 0.35, 0.12, { slideTo: 80 });
+    else if (chaser === 'brute') burst(0.6, 'lowpass', 140, 0.35);
+    else if (chaser === 'gloop') tone(120, 0.35, 0.12, { slideTo: 80 });
     else burst(0.7, 'bandpass', 300, 0.2, { q: 1.5, sweepTo: 900 });
   },
 

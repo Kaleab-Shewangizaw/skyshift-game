@@ -16,45 +16,64 @@ import { SIM } from './tuning.ts';
 // everything above a piece is past that piece's edge, everything above it
 // topples off and is lost. The worst level's ratio is the tower's lean.
 //
-// Pip stands on top of the tower. A chaser climbs after Pip, each in its own
-// gait (see chasers.ts); every block the player loses (a miss or a topple)
-// lets it jump closer. The run ends when all the pieces are placed
-// (survived) or the chaser reaches Pip (caught). Being caught is worked out
-// from time alone, so it happens even if the player stops tapping.
+// Pip stands on top of the tower, and an alien climbs after Pip in its own
+// gait (see chasers.ts). Every block the player loses (a miss or a topple)
+// lets it jump closer; every PERFECT stuns it and knocks it down (more with
+// the combo, and a grapple burst every few). Being caught is worked out from
+// time alone, so it happens even if the player stops tapping.
+//
+// A run is several buildings. Topping one (using up its blocks) starts a
+// short rooftop transition: no drops, nothing climbs. The next building
+// starts on the same roof height with a fresh base (no lean) and its own
+// alien, starting below Pip. Caught = the run ends at Pip's height;
+// surviving every building pays the bonuses.
+
+export type Building = {
+  /** Blocks for this building; null = endless (tests and tools). */
+  size: number | null;
+  /** Who chases Pip up it; null = nobody (for tests). */
+  chaser: Chaser | null;
+  /** Multiplies the alien's climb (the day's difficulty, escalating). */
+  speed: number;
+};
 
 export type SimConfig = {
   /** Varies the swing's starting point (practice runs use a random seed). */
   seed: number;
-  /** Pieces in the run; null = endless practice. */
-  pieceCount: number | null;
   swingAmp: number;
   swingPeriodMs: number;
-  /** Who's chasing Pip; null = nobody (for tests). */
-  chaser: Chaser | null;
-  /** Multiplies the chaser's climb (the day's difficulty). */
-  speed: number;
+  buildings: Building[];
 };
 
+/** A run with a single building (tests and tools). */
 export const makeConfig = (
   seed: number,
   pieceCount: number | null,
-  chaser: Chaser | null = 'blob',
+  chaser: Chaser | null = 'gloop',
   speed: number = SIM.practiceSpeed
 ): SimConfig => ({
   seed,
-  pieceCount,
   swingAmp: SIM.swingAmp,
   swingPeriodMs: SIM.swingPeriodMs,
-  chaser,
-  speed,
+  buildings: [{ size: pieceCount, chaser, speed }],
 });
+
+/** Total blocks in a run, or null if any building is endless. */
+export const pieceCount = (config: SimConfig): number | null => {
+  let n = 0;
+  for (const b of config.buildings) {
+    if (b.size === null) return null;
+    n += b.size;
+  }
+  return n;
+};
 
 export type Placed = {
   /** Drop index of this piece. */
   index: number;
-  /** Centre x, metres. */
+  /** Centre x, metres, relative to the building's centre. */
   x: number;
-  /** Bottom y, metres (0 = top of the base). */
+  /** Bottom y, metres, relative to the building's roof. */
   y: number;
   w: number;
   h: number;
@@ -66,12 +85,17 @@ export type Outcome = 'running' | 'survived' | 'caught';
 
 export type DropEvent = {
   index: number;
+  /** Which building it was dropped on. */
+  building: number;
+  /** Height of that building's roof (the base the blocks stand on), metres. */
+  baseY: number;
   /** When it was dropped (after clamping to the earliest allowed time), ms. */
   t: number;
   /** Where the hook released it. */
   releaseX: number;
   result: DropResult;
-  /** Where it came to rest (centre x, bottom y); for a miss, where it passed. */
+  /** Where it came to rest (centre x, bottom y, relative to the building);
+   *  for a miss, where it passed. */
   x: number;
   y: number;
   w: number;
@@ -87,7 +111,7 @@ export type DropEvent = {
   toppleDir: number;
   /** Signed lean after this drop: worst level's centre-of-mass ratio. */
   lean: number;
-  /** Tower height = Pip's height after this drop. */
+  /** Pip's height after this drop (absolute), metres. */
   height: number;
   /** Centre x of the top piece after this drop (where Pip stands). */
   topX: number;
@@ -95,6 +119,10 @@ export type DropEvent = {
   gain: number;
   /** How far a PERFECT knocked the chaser down, metres (0 otherwise). */
   knock: number;
+  /** This PERFECT set off a grapple burst. */
+  grapple: boolean;
+  /** This drop used up the building's blocks: rooftop transition next. */
+  buildingDone: boolean;
   /** The chaser is stunned (not climbing) until this time, ms. */
   stunUntil: number;
   /** Chaser height right after this drop, metres. */
@@ -180,6 +208,13 @@ export class Tower {
   lean = 0;
   outcome: Outcome = 'running';
   endT: number | null = null;
+  /** Which building Pip is on, and the height of its roof. */
+  building = 0;
+  baseY = 0;
+  /** Blocks dropped on the current building. */
+  inBuilding = 0;
+  /** The last drop finished a building: the next waits for the transition. */
+  private transition = false;
   /** Time of the last drop, ms (null before the first). */
   private lastT: number | null = null;
   /** Swing phase at lastT, and angular speed since then (rad/ms). */
@@ -209,10 +244,15 @@ export class Tower {
     return this.outcome !== 'running';
   }
 
-  /** Top of the tower, which is where Pip stands. */
+  /** The building Pip is on now. */
+  get current(): Building {
+    return this.config.buildings[this.building]!;
+  }
+
+  /** Top of the current building's tower, which is where Pip stands. */
   get height(): number {
     const top = this.stack[this.stack.length - 1];
-    return top ? top.y + top.h : 0;
+    return this.baseY + (top ? top.y + top.h : 0);
   }
 
   get score(): number {
@@ -223,18 +263,19 @@ export class Tower {
 
   /** Earliest time the next drop can happen, ms. */
   get nextDropAt(): number {
-    return this.lastT === null ? 0 : this.lastT + SIM.dropGapMs;
+    if (this.lastT === null) return 0;
+    return this.lastT + (this.transition ? SIM.transitionMs : SIM.dropGapMs);
   }
 
   /** Chaser height at time t (t >= the last drop), metres. */
   chaserY(t: number): number {
-    const kind = this.config.chaser;
+    const kind = this.current.chaser;
     if (kind === null) return SIM.chaserStart;
     if (this.endT !== null) t = Math.min(t, this.endT);
     const last = this.lastT ?? 0;
     const climb =
       t > this.chaserT
-        ? this.config.speed *
+        ? this.current.speed *
           this.chaserMul *
           climbed(kind, this.chaserT, t, last)
         : 0;
@@ -248,7 +289,7 @@ export class Tower {
    */
   caughtAt(): number {
     if (this.outcome === 'caught') return this.endT ?? Infinity;
-    if (this.config.chaser === null) return Infinity;
+    if (this.current.chaser === null) return Infinity;
     const pip = this.height;
     for (let g = this.scanT; g <= this.scanT + CATCH_HORIZON_MS; g += GRID)
       if (this.chaserY(g) >= pip) return g;
@@ -261,7 +302,7 @@ export class Tower {
    */
   checkCaught(t: number): boolean {
     if (this.outcome !== 'running') return this.outcome === 'caught';
-    if (this.config.chaser === null) return false;
+    if (this.current.chaser === null) return false;
     const pip = this.height;
     const until = Math.min(t, this.scanT + CATCH_HORIZON_MS);
     for (let g = this.scanT; g <= until; g += GRID)
@@ -276,7 +317,7 @@ export class Tower {
 
   /** Caught right now at time t (after a drop changed things)? */
   private caughtNow(t: number): void {
-    if (this.config.chaser === null || this.outcome !== 'running') return;
+    if (this.current.chaser === null || this.outcome !== 'running') return;
     if (this.chaserY(t) >= this.height) {
       this.outcome = 'caught';
       this.endT = t;
@@ -316,6 +357,10 @@ export class Tower {
     const prevDrop = this.lastT ?? 0;
     this.lastT = t;
 
+    this.transition = false;
+    const building = this.building;
+    const baseY = this.baseY;
+    this.inBuilding++;
     const top = this.stack[this.stack.length - 1];
     const support = top ?? { x: BASE.x, w: BASE.w, y: 0, h: 0 };
     const y = top ? top.y + top.h : 0;
@@ -357,13 +402,20 @@ export class Tower {
 
     // Settle where the chaser got to, then: every lost block lets it jump
     // closer; a PERFECT stuns it and knocks it down.
-    const kind = this.config.chaser;
+    const kind = this.current.chaser;
     const gain = kind === null ? 0 : SIM.chaserGainPerBlock * lostBlocks;
+    // Every few combo steps, a grapple burst leaves it further behind.
+    const grapple =
+      result === 'perfect' &&
+      this.combo > 0 &&
+      this.combo % SIM.grappleEvery === 0;
     const knock =
-      kind !== null && result === 'perfect' ? perfectKnock(this.combo) : 0;
+      kind !== null && result === 'perfect'
+        ? perfectKnock(this.combo) + (grapple ? SIM.grappleBurstM : 0)
+        : 0;
     if (kind !== null && t > this.chaserT)
       this.chaserBase +=
-        this.config.speed *
+        this.current.speed *
         this.chaserMul *
         climbed(kind, this.chaserT, t, prevDrop);
     this.chaserBase += gain - knock;
@@ -374,13 +426,14 @@ export class Tower {
     this.chaserMul = chaserSpeed(this.height - this.chaserBase);
     // A jump (or a topple dropping Pip) can mean it has Pip right now.
     this.caughtNow(t);
-    if (
-      this.outcome === 'running' &&
-      this.config.pieceCount !== null &&
-      this.dropped + 1 >= this.config.pieceCount
-    ) {
-      this.outcome = 'survived';
-      this.endT = t;
+    const size = this.current.size;
+    const buildingDone =
+      this.outcome === 'running' && size !== null && this.inBuilding >= size;
+    if (buildingDone) {
+      if (this.building + 1 >= this.config.buildings.length) {
+        this.outcome = 'survived';
+        this.endT = t;
+      } else this.nextBuilding(t);
     }
 
     const impact =
@@ -391,6 +444,8 @@ export class Tower {
           : Math.min(1, 0.4 + Math.abs(offset) / support.w);
     const event: DropEvent = {
       index,
+      building,
+      baseY,
       t,
       releaseX,
       result,
@@ -405,15 +460,35 @@ export class Tower {
       toppleDir,
       lean: this.lean,
       height: this.height,
-      topX: this.stack[this.stack.length - 1]?.x ?? 0,
+      topX: buildingDone ? 0 : (this.stack[this.stack.length - 1]?.x ?? 0),
       gain,
       knock,
+      grapple,
+      buildingDone,
       stunUntil: this.chaserT,
       chaserY: this.chaserY(t),
       outcome: this.outcome,
     };
     this.events.push(event);
     return event;
+  }
+
+  /**
+   * Pip reached the roof: the next building starts at this height with a
+   * fresh base and its own alien, below Pip and still until the rooftop
+   * transition is over.
+   */
+  private nextBuilding(t: number): void {
+    this.baseY = this.height;
+    this.building++;
+    this.inBuilding = 0;
+    this.stack.length = 0;
+    this.lean = 0;
+    this.transition = true;
+    this.chaserBase = this.baseY + SIM.chaserStart;
+    this.chaserT = t + SIM.transitionMs;
+    this.chaserMul = 1;
+    this.scanT = Math.floor(t / GRID) * GRID + GRID;
   }
 
   result(): SimResult {

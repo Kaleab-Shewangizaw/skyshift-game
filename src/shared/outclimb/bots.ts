@@ -1,5 +1,5 @@
 import { makeRng } from '../rng.ts';
-import { Tower, type SimConfig, type SimResult } from './sim.ts';
+import { Tower, pieceCount, type SimConfig, type SimResult } from './sim.ts';
 import { SIM } from './tuning.ts';
 
 // Bot players, for balance tests and the day's star targets. A bot taps
@@ -18,7 +18,7 @@ export const playBot = (
 ): SimResult => {
   const rng = makeRng(seed);
   const tower = new Tower(config);
-  const limit = config.pieceCount ?? BOT_MAX_PIECES;
+  const limit = pieceCount(config) ?? BOT_MAX_PIECES;
   let prev = SIM.botFirstDropMs - cadenceMs;
   while (!tower.finished && tower.dropped < limit) {
     const desired = Math.max(tower.nextDropAt, prev + cadenceMs);

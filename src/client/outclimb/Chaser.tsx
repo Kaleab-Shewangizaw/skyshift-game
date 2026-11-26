@@ -50,7 +50,7 @@ const Eyes = ({
   </group>
 );
 
-const Blob = ({ body }: { body: string }) => (
+const Gloop = ({ body }: { body: string }) => (
   <group>
     <mesh position={[0, 0.45, 0]} scale={[1, 0.85, 0.8]} castShadow>
       <icosahedronGeometry args={[0.55, 2]} />
@@ -82,7 +82,7 @@ const Blob = ({ body }: { body: string }) => (
   </group>
 );
 
-const Golem = ({ body, eye }: { body: string; eye: string }) => (
+const Brute = ({ body, eye }: { body: string; eye: string }) => (
   <group>
     <mesh position={[0, 0.45, 0]} rotation={[0, 0, 0.1]} castShadow>
       <boxGeometry args={[0.8, 0.7, 0.6]} />
@@ -108,7 +108,7 @@ const Golem = ({ body, eye }: { body: string; eye: string }) => (
 );
 
 const BAT_COUNT = 6;
-const Bats = ({
+const Swarm = ({
   body,
   eye,
   wings,
@@ -145,7 +145,7 @@ const Bats = ({
   </group>
 );
 
-const Shadow = ({ body, eye }: { body: string; eye: string }) => (
+const Stalker = ({ body, eye }: { body: string; eye: string }) => (
   <group>
     <mesh position={[0, 0.6, 0]} scale={[0.7, 1.3, 0.5]}>
       <icosahedronGeometry args={[0.45, 1]} />
@@ -203,17 +203,17 @@ export const ChaserView = ({
         : 0;
     let sx: number;
     let sy: number;
-    if (kind === 'blob') {
+    if (kind === 'gloop') {
       const w = Math.sin(now * 5) * 0.06;
       sx = 1 + w + lunge * 0.2;
       sy = 1 - w + lunge * 0.35;
-    } else if (kind === 'golem') {
+    } else if (kind === 'brute') {
       // Crouch while waiting, stretch while leaping.
       const leaping = speed > 0.6;
       sy = leaping ? 1.15 : 0.92 + Math.sin(now * 3) * 0.02;
       sx = 2 - sy;
       b.rotation.z = Math.sin(now * 2) * 0.05;
-    } else if (kind === 'shadow') {
+    } else if (kind === 'stalker') {
       // Stretches as it speeds up.
       const k = Math.min(1, Math.max(0, speed / 0.6));
       sy = 1 + k * 0.4 + lunge * 0.3;
@@ -240,12 +240,12 @@ export const ChaserView = ({
   return (
     <group ref={root}>
       <group ref={body}>
-        {kind === 'blob' && <Blob body={look.body} />}
-        {kind === 'golem' && <Golem body={look.body} eye={look.eye} />}
-        {kind === 'bats' && (
-          <Bats body={look.body} eye={look.eye} wings={wings} />
+        {kind === 'gloop' && <Gloop body={look.body} />}
+        {kind === 'brute' && <Brute body={look.body} eye={look.eye} />}
+        {kind === 'swarm' && (
+          <Swarm body={look.body} eye={look.eye} wings={wings} />
         )}
-        {kind === 'shadow' && <Shadow body={look.body} eye={look.eye} />}
+        {kind === 'stalker' && <Stalker body={look.body} eye={look.eye} />}
       </group>
       {/* A flash on a lunge, so a lost block visibly costs you. */}
       <mesh ref={glow} position={[0, 0.6, -0.1]} visible={false}>

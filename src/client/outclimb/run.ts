@@ -104,7 +104,6 @@ const PIP_FALL_G = 22;
 
 export class Run {
   readonly config: DayConfig;
-  readonly chaser: Chaser;
   readonly tower: Tower;
   /** Run time, seconds (slows down during slow-mo). */
   time = 0;
@@ -140,7 +139,6 @@ export class Run {
 
   constructor(config: DayConfig, on: RunListeners) {
     this.config = config;
-    this.chaser = config.chaser;
     this.on = on;
     this.tower = new Tower(config);
     this.chaserY = this.tower.chaserY(0);
@@ -159,6 +157,11 @@ export class Run {
       cheerNext: false,
       panic: false,
     };
+  }
+
+  /** The alien on the building Pip is on now. */
+  get chaser(): Chaser {
+    return this.config.buildings[this.tower.building]!.chaser;
   }
 
   get seed(): number {
