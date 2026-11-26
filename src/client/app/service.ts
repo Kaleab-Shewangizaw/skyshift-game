@@ -119,7 +119,7 @@ const localSummary = (result: GameResult | null, game: GameId): DaySummary => {
     players: result ? 1 : 0,
     top:
       result?.game === 'tallorder'
-        ? [{ username: 'you', height: result.height, poses: result.poses }]
+        ? [{ username: 'you', height: result.height, score: result.score }]
         : [],
   };
 };

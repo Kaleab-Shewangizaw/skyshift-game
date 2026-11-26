@@ -1,71 +1,36 @@
-import type { GameInput, GameResult, TallOrderInput } from './api.ts';
-import { PIECE_COUNT, dailyConfig } from './tallorder/config.ts';
-import { initPhysics, maxPossibleHeight, replay } from './tallorder/sim.ts';
+import type { GameInput, GameResult } from './api.ts';
+import { officialConfig, simulate } from './tallorder/sim.ts';
+import { SIM } from './tallorder/tuning.ts';
 
 export type Scored =
   | { ok: true; score: number; result: GameResult }
   | { ok: false; reason: string };
 
 /**
- * Recompute a result from the raw input. Used by the server for every
- * official attempt, and by the local play mode. Never trusts a client score.
+ * Recompute a result from the raw drop times. Used by the server for every
+ * official run, and by the local play mode. Never trusts a client score.
  */
 export const scoreInput = async (
   dateKey: string,
   input: GameInput
 ): Promise<Scored> => {
-  return scoreTower(dateKey, input);
-};
-
-const scoreTower = async (
-  dateKey: string,
-  input: TallOrderInput
-): Promise<Scored> => {
-  const config = dailyConfig(dateKey);
-  if (input.placements.length !== PIECE_COUNT)
-    return { ok: false, reason: `Drop all ${PIECE_COUNT} pieces first.` };
-  try {
-    await initPhysics();
-    const r = replay(config, input.placements);
-    // Client and replay should agree exactly; a mismatch means the physics
-    // isn't deterministic on that player's device. Logged for playtests.
-    if (Math.abs(r.rawHeight - input.claimedHeight) > 1e-9)
-      console.warn(
-        `Tall Order replay mismatch on ${dateKey}: client ${input.claimedHeight}, replay ${r.rawHeight}`
-      );
+  if (input.dropTimes.length !== SIM.officialPieces)
     return {
-      ok: true,
-      score: Math.round(r.rawHeight * 100),
-      result: {
-        game: 'tallorder',
-        placements: input.placements,
-        height: r.height,
-        onTower: r.onTower,
-        dropped: r.dropped,
-        poses: r.poses,
-        verified: true,
-      },
+      ok: false,
+      reason: `Drop all ${SIM.officialPieces} pieces first.`,
     };
-  } catch (error) {
-    // Physics couldn't run here: fall back to the client's number, within
-    // what these pieces could possibly reach.
-    console.error('Tall Order replay failed, using sanity checks:', error);
-    const cap = maxPossibleHeight(config, input.placements.length);
-    if (input.claimedHeight > cap)
-      return { ok: false, reason: 'That tower is taller than possible.' };
-    const height = Math.round(input.claimedHeight * 10) / 10;
-    return {
-      ok: true,
-      score: Math.round(input.claimedHeight * 100),
-      result: {
-        game: 'tallorder',
-        placements: input.placements,
-        height,
-        onTower: input.placements.length,
-        dropped: input.placements.length,
-        poses: [],
-        verified: false,
-      },
-    };
-  }
+  const r = simulate(input.dropTimes, officialConfig(dateKey));
+  return {
+    ok: true,
+    score: Math.round(r.score * 100),
+    result: {
+      game: 'tallorder',
+      dropTimes: input.dropTimes,
+      height: r.height,
+      score: r.score,
+      bestCombo: r.bestCombo,
+      standing: r.standing,
+      dropped: r.dropped,
+    },
+  };
 };

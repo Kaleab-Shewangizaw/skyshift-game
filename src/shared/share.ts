@@ -8,5 +8,6 @@ export const shareText = (
 ): string => {
   const day = dayNumber(dateKey);
   const rank = standing ? ` · #${standing.rank}` : '';
-  return `Tall Order · Day ${day} · 📏 ${result.height.toFixed(1)}m · ${result.onTower}/${result.dropped} pieces${rank}`;
+  const combo = result.bestCombo > 1 ? ` · combo x${result.bestCombo}` : '';
+  return `Tall Order · Day ${day} · 📏 ${result.score.toFixed(1)}m${combo}${rank}`;
 };

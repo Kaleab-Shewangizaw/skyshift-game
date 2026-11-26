@@ -34,58 +34,33 @@ void test('post meta parsing', () => {
 });
 
 void test('submit requests are validated', () => {
-  for (const bad of [
-    {
-      dateKey: 'x',
-      input: { game: 'tallorder', placements: [], claimedHeight: 0 },
-    },
-    {
-      dateKey: '2026-11-25',
-      input: {
-        game: 'tallorder',
-        placements: [{ x: 0.03, rot: 0 }],
-        claimedHeight: 1,
-      },
-    },
-    {
-      dateKey: '2026-11-25',
-      input: {
-        game: 'tallorder',
-        placements: [{ x: 3.5, rot: 0 }],
-        claimedHeight: 1,
-      },
-    },
-    {
-      dateKey: '2026-11-25',
-      input: {
-        game: 'tallorder',
-        placements: [{ x: 0, rot: 4 }],
-        claimedHeight: 1,
-      },
-    },
-    {
-      dateKey: '2026-11-25',
-      input: {
-        game: 'tallorder',
-        placements: Array.from({ length: 21 }, () => ({ x: 0, rot: 0 })),
-        claimedHeight: 1,
-      },
-    },
-  ])
-    assert.equal(parseSubmitRequest(bad), null, JSON.stringify(bad));
-  const tall = parseSubmitRequest({
+  const ok = parseSubmitRequest({
     dateKey: '2026-11-25',
-    input: {
-      game: 'tallorder',
-      placements: [{ x: -1.25, rot: 3 }],
-      claimedHeight: 2,
-    },
+    input: { game: 'tallorder', dropTimes: [0, 700, 1500] },
   });
-  assert.deepEqual(tall?.input, {
-    game: 'tallorder',
-    placements: [{ x: -1.25, rot: 3 }],
-    claimedHeight: 2,
-  });
+  assert.deepEqual(ok?.input, { game: 'tallorder', dropTimes: [0, 700, 1500] });
+  for (const dropTimes of [
+    [0, 0],
+    [500, 100],
+    [1.5],
+    [-1],
+    Array.from({ length: 26 }, (_, i) => i * 1000),
+  ])
+    assert.equal(
+      parseSubmitRequest({
+        dateKey: '2026-11-25',
+        input: { game: 'tallorder', dropTimes },
+      }),
+      null,
+      JSON.stringify(dropTimes)
+    );
+  assert.equal(
+    parseSubmitRequest({
+      dateKey: 'x',
+      input: { game: 'tallorder', dropTimes: [] },
+    }),
+    null
+  );
 });
 
 void test('share text', () => {
@@ -94,15 +69,15 @@ void test('share text', () => {
       '2026-11-25',
       {
         game: 'tallorder',
-        placements: [],
-        height: 12.4,
-        onTower: 18,
-        dropped: 20,
-        poses: [],
-        verified: true,
+        dropTimes: [],
+        height: 50.4,
+        score: 52.1,
+        bestCombo: 7,
+        standing: 22,
+        dropped: 25,
       },
-      { rank: 7, players: 40, beatPct: 85 }
+      { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Tall Order · Day 1 · 📏 12.4m · 18/20 pieces · #7'
+    'Tall Order · Day 1 · 📏 52.1m · combo x7 · #4'
   );
 });

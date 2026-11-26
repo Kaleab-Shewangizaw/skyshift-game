@@ -4,19 +4,8 @@ import type { GameId } from './games.ts';
 // Player input (what the client submits; the server recomputes everything).
 // ---------------------------------------------------------------------------
 
-/** Tall Order: one entry per dropped piece, in order. */
-export type Placement = {
-  /** Drop position in metres, a multiple of 0.05. */
-  x: number;
-  /** Quarter turns, 0..3. */
-  rot: number;
-};
-export type TallOrderInput = {
-  game: 'tallorder';
-  placements: Placement[];
-  /** The height the client measured. Only used if the server can't replay. */
-  claimedHeight: number;
-};
+/** Tall Order: when each piece was dropped, integer ms since the run began. */
+export type TallOrderInput = { game: 'tallorder'; dropTimes: number[] };
 
 export type GameInput = TallOrderInput;
 
@@ -24,20 +13,17 @@ export type GameInput = TallOrderInput;
 // Results (computed by the server, stored once per user per day).
 // ---------------------------------------------------------------------------
 
-/** A settled piece, for drawing ghost towers. Angle in radians. */
-export type Pose = { kind: number; x: number; y: number; a: number };
-
 export type TallOrderResult = {
   game: 'tallorder';
-  placements: Placement[];
-  /** Metres, one decimal. */
+  dropTimes: number[];
+  /** Metres. */
   height: number;
+  /** Height plus combo bonus, metres. */
+  score: number;
+  bestCombo: number;
   /** Pieces still on the tower at the end. */
-  onTower: number;
+  standing: number;
   dropped: number;
-  poses: Pose[];
-  /** false when the server couldn't replay and accepted the client's height. */
-  verified: boolean;
 };
 
 export type GameResult = TallOrderResult;
@@ -45,7 +31,7 @@ export type GameResult = TallOrderResult;
 export type Attempt = {
   username: string;
   at: number;
-  /** Leaderboard score (height in cm). */
+  /** Leaderboard score (score in cm). */
   score: number;
   result: GameResult;
 };
@@ -62,7 +48,7 @@ export type Standing = {
   beatPct: number;
 };
 
-export type Tower = { username: string; height: number; poses: Pose[] };
+export type Tower = { username: string; height: number; score: number };
 
 export type TallOrderSummary = {
   game: 'tallorder';

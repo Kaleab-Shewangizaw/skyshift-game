@@ -3,7 +3,6 @@ import type {
   Attempt,
   DaySummary,
   GameResult,
-  Pose,
   Standing,
   Streak,
   Tower,
@@ -140,13 +139,6 @@ export const readStanding = async (
   };
 };
 
-const isPose = (v: unknown): v is Pose =>
-  isRecord(v) &&
-  typeof v.kind === 'number' &&
-  typeof v.x === 'number' &&
-  typeof v.y === 'number' &&
-  typeof v.a === 'number';
-
 export const readSummary = async (
   game: GameId,
   dateKey: string
@@ -169,7 +161,7 @@ export const readSummary = async (
     towers.push({
       username: a.username,
       height: a.result.height,
-      poses: a.result.poses.filter(isPose),
+      score: a.result.score,
     });
   }
   return { game, players, top: towers };

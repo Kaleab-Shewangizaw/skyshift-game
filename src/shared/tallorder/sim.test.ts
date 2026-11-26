@@ -1,119 +1,173 @@
-import { before, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Placement } from '../api.ts';
-import { addDays } from '../day.ts';
-import { scoreInput } from '../scoring.ts';
-import { PIECE_COUNT, TWISTS, dailyConfig, type DayConfig } from './config.ts';
-import { KIND } from './pieces.ts';
-import {
-  TowerSim,
-  initPhysics,
-  maxPossibleHeight,
-  replay,
-  sincos,
-} from './sim.ts';
+import { makeRng } from '../rng.ts';
+import { sincos } from './detmath.ts';
+import { Tower, makeConfig, officialConfig, simulate } from './sim.ts';
+import { SIM } from './tuning.ts';
 
-before(async () => {
-  await initPhysics();
-});
+const config = makeConfig(1234, null);
 
-const center = (c: DayConfig): Placement[] =>
-  c.pieces.map((k) => ({ x: 0, rot: k === KIND.cylinder ? 1 : 0 }));
-
-void test('daily config is deterministic and well formed', () => {
-  const a = dailyConfig('2026-11-25');
-  assert.deepEqual(a, dailyConfig('2026-11-25'));
-  assert.notDeepEqual(a.pieces, dailyConfig('2026-11-26').pieces);
-  for (let i = 0; i < 60; i++) {
-    const c = dailyConfig(addDays('2026-11-25', i));
-    assert.equal(c.pieces.length, PIECE_COUNT);
-    assert.ok(c.pieces[0] !== KIND.ball && c.pieces[0] !== KIND.wedge);
-    assert.ok(c.pieces.filter((k) => k === KIND.ball).length <= 2);
+/** The earliest time (1 ms steps) the hook is within 1 cm of `x`. */
+const timeFor = (tower: Tower, x: number): number => {
+  const from = tower.nextDropAt;
+  let best = from;
+  for (let t = from; t < from + 6000; t++) {
+    if (Math.abs(tower.hookX(t) - x) < 0.01) return t;
+    if (Math.abs(tower.hookX(t) - x) < Math.abs(tower.hookX(best) - x))
+      best = t;
   }
-});
+  return best;
+};
 
-void test('every twist shows up once per 6-day cycle, never twice in a row', () => {
-  const seen = new Set<string>();
-  let prev = '';
-  // Day 6 (2026-11-30) starts a cycle.
-  for (let i = 0; i < 6; i++) {
-    const t = dailyConfig(addDays('2026-11-30', i)).twist;
-    assert.notEqual(t, prev);
-    seen.add(t);
-    prev = t;
-  }
-  assert.equal(seen.size, TWISTS.length);
-});
+/** Drop the next piece as close as possible to x. */
+const dropAt = (tower: Tower, x: number) => {
+  const e = tower.drop(timeFor(tower, x));
+  assert.ok(e);
+  return e;
+};
 
 void test('sincos matches Math.sin/cos closely', () => {
-  for (let a = -10; a <= 10; a += 0.137) {
+  for (let a = -40; a <= 40; a += 0.0917) {
     const [s, c] = sincos(a);
     assert.ok(Math.abs(s - Math.sin(a)) < 1e-9, `sin ${a}`);
     assert.ok(Math.abs(c - Math.cos(a)) < 1e-9, `cos ${a}`);
   }
 });
 
-void test('replay is deterministic for every twist', () => {
-  for (let i = 0; i < 6; i++) {
-    const c = dailyConfig(addDays('2026-11-25', i));
-    const pl = center(c);
-    const a = replay(c, pl);
-    const b = replay(c, pl);
-    assert.equal(a.rawHeight, b.rawHeight, c.twist);
-    assert.deepEqual(a.poses, b.poses, c.twist);
-    assert.equal(a.dropped, PIECE_COUNT);
-    assert.ok(a.rawHeight <= maxPossibleHeight(c, PIECE_COUNT));
-  }
-});
-
-void test('a live, step-by-step game matches the replay', () => {
-  const c = dailyConfig('2026-11-28');
-  const pl = c.pieces.map((_, i) => ({
-    x: i % 3 === 0 ? 0.25 : -0.1,
-    rot: i % 2,
-  }));
-  // Live: the player queues each drop while the tower is still settling.
-  const sim = new TowerSim(c);
-  let queued: Placement | null = null;
-  let next = 0;
-  for (let guard = 0; guard < 100_000 && sim.phase !== 'done'; guard++) {
-    if (queued === null && next < pl.length) queued = pl[next++]!;
-    if (sim.phase === 'aim' && queued) {
-      sim.drop(queued);
-      queued = null;
-    }
-    sim.step();
-  }
-  const live = sim.towerTop();
-  sim.free();
-  assert.equal(live, replay(c, pl).rawHeight);
-});
-
-void test('pieces dropped off the platform do not count', () => {
-  const c = { ...dailyConfig('2026-11-28'), twist: 'normal' as const, wind: 0 };
-  const off = replay(
-    c,
-    c.pieces.map(() => ({ x: 3, rot: 0 }))
+void test('the same drop times always give the same run', () => {
+  const rng = makeRng(7);
+  let t = 0;
+  const times = Array.from(
+    { length: 25 },
+    () => (t += 700 + Math.floor(rng() * 900))
   );
-  assert.equal(off.onTower, 0);
-  assert.equal(off.height, 0);
+  const a = simulate(times, officialConfig('2026-11-26'));
+  const b = simulate(times, officialConfig('2026-11-26'));
+  assert.deepEqual(a, b);
+  assert.equal(a.dropped, 25);
+  assert.notDeepEqual(
+    a.events.map((e) => e.releaseX),
+    simulate(times, officialConfig('2026-11-27')).events.map((e) => e.releaseX)
+  );
 });
 
-void test('server scoring recomputes the height and ignores the claim', async () => {
-  const dateKey = '2026-11-28';
-  const placements = center(dailyConfig(dateKey));
-  const r = await scoreInput(dateKey, {
-    game: 'tallorder',
-    placements,
-    claimedHeight: 99,
-  });
-  assert.ok(r.ok && r.result.game === 'tallorder');
-  assert.ok(r.ok && r.result.game === 'tallorder' && r.result.verified);
-  assert.ok(r.ok && r.result.game === 'tallorder' && r.result.height < 30);
-  const short = await scoreInput(dateKey, {
-    game: 'tallorder',
-    placements: placements.slice(0, 5),
-    claimedHeight: 1,
-  });
-  assert.equal(short.ok, false);
+void test('the hook swings within its amplitude and never jumps at a drop', () => {
+  const tower = new Tower(config);
+  for (let i = 0; i < 10; i++) {
+    const t = tower.nextDropAt + 333 * (i + 1);
+    const before = tower.hookX(t);
+    assert.ok(Math.abs(before) <= SIM.swingAmp + 1e-9);
+    tower.drop(t);
+    assert.ok(Math.abs(tower.hookX(t) - before) < 1e-9, `drop ${i}`);
+  }
+});
+
+void test('the swing gets faster as pieces drop, down to a floor', () => {
+  // Count zero crossings over 10 s, early in the run and after 60 drops.
+  const crossings = (tower: Tower) => {
+    const from = tower.nextDropAt;
+    let n = 0;
+    for (let t = from; t < from + 10_000; t += 5)
+      if (Math.sign(tower.hookX(t)) !== Math.sign(tower.hookX(t + 5))) n++;
+    return n;
+  };
+  const tower = new Tower(config);
+  const early = crossings(tower);
+  for (let i = 0; i < 60; i++) tower.drop(tower.nextDropAt);
+  const late = crossings(tower);
+  assert.ok(late > early);
+  assert.ok(late <= Math.ceil((2 * 10_000) / SIM.minSwingPeriodMs) + 1);
+});
+
+void test('a centred drop is PERFECT: snaps to the piece below and builds a combo', () => {
+  const tower = new Tower(config);
+  const first = dropAt(tower, 0.03);
+  assert.equal(first.result, 'perfect');
+  assert.equal(first.x, 0);
+  assert.equal(first.combo, 1);
+  const second = dropAt(tower, -0.05);
+  assert.equal(second.result, 'perfect');
+  assert.equal(second.x, 0);
+  assert.equal(second.y, SIM.blockH);
+  assert.equal(second.combo, 2);
+  assert.equal(tower.bestCombo, 2);
+  // Bonus: 1 then 2 combo steps.
+  assert.ok(
+    Math.abs(tower.score - (2 * SIM.blockH + 3 * SIM.comboBonusM)) < 1e-9
+  );
+});
+
+void test('an off-centre drop lands where it is and resets the combo', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  const e = dropAt(tower, 0.5);
+  assert.equal(e.result, 'land');
+  assert.ok(Math.abs(e.x - 0.5) < 0.011);
+  assert.ok(Math.abs(e.offset - e.x) < 1e-12);
+  assert.equal(e.combo, 0);
+  assert.equal(tower.stack.length, 2);
+  assert.ok(e.lean > 0);
+});
+
+void test('a drop with no overlap is a miss and the piece is lost', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  // The block below is 2 wide: 2 m or more off centre doesn't touch it.
+  const e = dropAt(tower, 2.3);
+  assert.equal(e.result, 'miss');
+  assert.equal(e.combo, 0);
+  assert.equal(tower.stack.length, 1);
+  assert.equal(tower.height, SIM.blockH);
+});
+
+void test('a piece hanging past the edge topples off on its own', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  // Overlaps the piece below, but its centre is past that piece's edge.
+  const e = dropAt(tower, 1.5);
+  assert.equal(e.result, 'land');
+  assert.deepEqual(e.toppled, [1]);
+  assert.equal(e.toppleDir, 1);
+  assert.equal(tower.stack.length, 1);
+  assert.equal(e.height, SIM.blockH);
+});
+
+void test('a leaning stack topples from the lowest level that fails', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  // Each piece 0.7 m further right: stable alone, but the load piles up.
+  const events = [0.7, 1.4, 2.1].map((x) => dropAt(tower, x));
+  const fell = events.find((e) => e.toppled.length > 0);
+  assert.ok(fell, 'something should topple');
+  assert.equal(fell.toppleDir, 1);
+  // Whatever is left must stand.
+  for (let k = -1; k < tower.stack.length - 1; k++) {
+    const above = tower.stack.slice(k + 1);
+    const m = above.reduce((s, p) => s + p.mass, 0);
+    const com = above.reduce((s, p) => s + p.mass * p.x, 0) / m;
+    const sup = k >= 0 ? tower.stack[k]! : { x: 0, w: SIM.baseW };
+    assert.ok(Math.abs(com - sup.x) <= sup.w / 2 + 1e-9);
+  }
+  assert.ok(Math.abs(tower.lean) <= 1);
+});
+
+void test('lean grows as the stack drifts to one side', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  const a = dropAt(tower, 0.4);
+  const b = dropAt(tower, 0.8);
+  assert.ok(b.lean > a.lean && a.lean > 0);
+});
+
+void test('drops too soon after the last one wait for the next piece', () => {
+  const tower = new Tower(config);
+  tower.drop(100);
+  const e = tower.drop(150);
+  assert.equal(e?.t, 100 + SIM.dropGapMs);
+});
+
+void test('official runs stop after the official piece count', () => {
+  const times = Array.from({ length: 40 }, (_, i) => i * 1000);
+  const r = simulate(times, officialConfig('2026-11-26'));
+  assert.equal(r.dropped, SIM.officialPieces);
 });
