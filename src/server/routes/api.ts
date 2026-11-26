@@ -43,24 +43,20 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
   const [username, attempt, streak, todayId, joined, shared] =
     await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
-      userId
-        ? readAttempt(meta.game, meta.dateKey, userId)
-        : Promise.resolve(null),
-      readStreak(meta.game, today, userId),
-      isToday ? Promise.resolve(null) : todayPostId(meta.game, today),
+      userId ? readAttempt(meta.dateKey, userId) : Promise.resolve(null),
+      readStreak(today, userId),
+      isToday ? Promise.resolve(null) : todayPostId(today),
       userId ? redis.hGet(joinedKey, userId) : Promise.resolve(undefined),
       userId
-        ? redis.hGet(sharedKey(meta.game, meta.dateKey), userId)
+        ? redis.hGet(sharedKey(meta.dateKey), userId)
         : Promise.resolve(undefined),
     ]);
   // Results (the top towers) are spoilers: only after you've played,
   // or on past days.
   const reveal = attempt !== null || !isToday;
   const [standing, summary] = await Promise.all([
-    attempt
-      ? readStanding(meta.game, meta.dateKey, attempt.score)
-      : Promise.resolve(null),
-    reveal ? readSummary(meta.game, meta.dateKey) : Promise.resolve(null),
+    attempt ? readStanding(meta.dateKey, attempt.score) : Promise.resolve(null),
+    reveal ? readSummary(meta.dateKey) : Promise.resolve(null),
   ]);
   return {
     game: meta.game,
@@ -101,7 +97,7 @@ api.post('/submit', async (c) => {
   if (!userId) return refuse('Log in to Reddit to play the official round.');
   if (meta.dateKey !== utcDateKey() || req.dateKey !== meta.dateKey)
     return refuse('This day is over. Head to today’s post to play.');
-  if (await readAttempt(meta.game, meta.dateKey, userId))
+  if (await readAttempt(meta.dateKey, userId))
     return refuse('You already played today. Come back tomorrow!');
 
   // Always recompute from the raw input.
@@ -113,7 +109,7 @@ api.post('/submit', async (c) => {
     score: scored.score,
     result: scored.result,
   };
-  const wrote = await recordAttempt(meta.game, meta.dateKey, userId, attempt);
+  const wrote = await recordAttempt(meta.dateKey, userId, attempt);
   if (!wrote) return refuse('You already played today. Come back tomorrow!');
   return c.json<SubmitResponse>({ ok: true, state: await buildState(meta) });
 });
@@ -125,17 +121,17 @@ api.post('/share', async (c) => {
   if (!meta || !postId) return c.json(fail(NOT_A_GAME_POST), 400);
   if (!userId)
     return c.json<ActionResponse>({ ok: false, message: 'Log in to share.' });
-  const attempt = await readAttempt(meta.game, meta.dateKey, userId);
+  const attempt = await readAttempt(meta.dateKey, userId);
   if (!attempt)
     return c.json<ActionResponse>({
       ok: false,
       message: 'Play first, then share.',
     });
-  const key = sharedKey(meta.game, meta.dateKey);
+  const key = sharedKey(meta.dateKey);
   if (!(await redis.hSetNX(key, userId, '1')))
     return c.json<ActionResponse>({ ok: false, message: 'Already shared.' });
   await redis.expire(key, DAY_TTL_S);
-  const standing = await readStanding(meta.game, meta.dateKey, attempt.score);
+  const standing = await readStanding(meta.dateKey, attempt.score);
   try {
     // The text is rebuilt here from the stored result, never taken from the client.
     await reddit.submitComment({

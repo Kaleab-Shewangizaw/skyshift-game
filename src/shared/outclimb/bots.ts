@@ -61,3 +61,23 @@ export const starTargets = (config: SimConfig): [number, number, number] => {
   }
   return [out[0]!, out[1]!, out[2]!];
 };
+
+/** How many stars a score earns against the day's targets (0-3). */
+export const starsFor = (score: number, targets: readonly number[]): number =>
+  targets.filter((t) => score >= t).length;
+
+const starCache = new Map<string, [number, number, number]>();
+
+/** Star targets for an official day, worked out once per day. */
+export const dayStars = (
+  dateKey: string,
+  config: SimConfig
+): [number, number, number] => {
+  let s = starCache.get(dateKey);
+  if (!s) {
+    s = starTargets(config);
+    if (starCache.size > 16) starCache.clear();
+    starCache.set(dateKey, s);
+  }
+  return s;
+};

@@ -8,7 +8,6 @@ import type {
   Tower,
 } from '../../shared/api';
 import { addDays } from '../../shared/day';
-import type { GameId } from '../../shared/games';
 import { DAY_TTL_S, attemptsKey, leaderboardKey, streakKey } from './keys';
 
 // Generic per-game services: one official attempt per user per day, the day's
@@ -44,32 +43,30 @@ const parseAttempt = (raw: string | null | undefined): Attempt | null => {
 };
 
 export const readAttempt = async (
-  game: GameId,
   dateKey: string,
   userId: string
 ): Promise<Attempt | null> =>
-  parseAttempt(await redis.hGet(attemptsKey(game, dateKey), userId));
+  parseAttempt(await redis.hGet(attemptsKey(dateKey), userId));
 
 /**
  * Store the official attempt. HSETNX means that if two submits race, only
  * the first ever counts; returns false if the user already had one.
  */
 export const recordAttempt = async (
-  game: GameId,
   dateKey: string,
   userId: string,
   attempt: Attempt
 ): Promise<boolean> => {
-  const key = attemptsKey(game, dateKey);
+  const key = attemptsKey(dateKey);
   const wrote = await redis.hSetNX(key, userId, JSON.stringify(attempt));
   if (!wrote) return false;
-  const lb = leaderboardKey(game, dateKey);
+  const lb = leaderboardKey(dateKey);
   await redis.zAdd(lb, { member: userId, score: attempt.score });
   await Promise.all([
     redis.expire(key, DAY_TTL_S),
     redis.expire(lb, DAY_TTL_S),
   ]);
-  await bumpStreak(game, dateKey, userId);
+  await bumpStreak(dateKey, userId);
   return true;
 };
 
@@ -89,8 +86,8 @@ const parseStreak = (raw: string | undefined): StreakRow | null => {
     : null;
 };
 
-const bumpStreak = async (game: GameId, dateKey: string, userId: string) => {
-  const key = streakKey(game);
+const bumpStreak = async (dateKey: string, userId: string) => {
+  const key = streakKey;
   const row = parseStreak(await redis.hGet(key, userId));
   if (row?.last === dateKey) return;
   const current = row?.last === addDays(dateKey, -1) ? row.current + 1 : 1;
@@ -103,12 +100,11 @@ const bumpStreak = async (game: GameId, dateKey: string, userId: string) => {
 };
 
 export const readStreak = async (
-  game: GameId,
   today: string,
   userId: string | undefined
 ): Promise<Streak> => {
   if (!userId) return { current: 0, best: 0 };
-  const row = parseStreak(await redis.hGet(streakKey(game), userId));
+  const row = parseStreak(await redis.hGet(streakKey, userId));
   if (!row) return { current: 0, best: 0 };
   // A streak survives until the end of the day after the last play.
   const alive = row.last === today || row.last === addDays(today, -1);
@@ -119,16 +115,15 @@ export const readStreak = async (
 // Leaderboard views.
 // ---------------------------------------------------------------------------
 
-const allScores = async (game: GameId, dateKey: string) =>
+const allScores = async (dateKey: string) =>
   // Prototype scale: read the whole board and count in JS.
-  await redis.zRange(leaderboardKey(game, dateKey), 0, -1, { by: 'rank' });
+  await redis.zRange(leaderboardKey(dateKey), 0, -1, { by: 'rank' });
 
 export const readStanding = async (
-  game: GameId,
   dateKey: string,
   score: number
 ): Promise<Standing> => {
-  const rows = await allScores(game, dateKey);
+  const rows = await allScores(dateKey);
   const players = Math.max(1, rows.length);
   const higher = rows.filter((r) => r.score > score).length;
   const lower = rows.filter((r) => r.score < score).length;
@@ -139,18 +134,15 @@ export const readStanding = async (
   };
 };
 
-export const readSummary = async (
-  game: GameId,
-  dateKey: string
-): Promise<DaySummary> => {
-  const lb = leaderboardKey(game, dateKey);
+export const readSummary = async (dateKey: string): Promise<DaySummary> => {
+  const lb = leaderboardKey(dateKey);
   const [players, top] = await Promise.all([
     redis.zCard(lb),
     redis.zRange(lb, 0, 9, { by: 'rank', reverse: true }),
   ]);
   const raws = top.length
     ? await redis.hMGet(
-        attemptsKey(game, dateKey),
+        attemptsKey(dateKey),
         top.map((t) => t.member)
       )
     : [];
@@ -164,5 +156,5 @@ export const readSummary = async (
       score: a.result.score,
     });
   }
-  return { game, players, top: towers };
+  return { game: 'outclimb', players, top: towers };
 };

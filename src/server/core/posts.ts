@@ -24,7 +24,7 @@ export const ensureDailyPost = async (
   game: GameId,
   dateKey: string = utcDateKey()
 ): Promise<DailyPost> => {
-  const key = dailyPostKey(game, dateKey);
+  const key = dailyPostKey(dateKey);
   const expiration = new Date(Date.now() + DAY_TTL_S * 1000);
   const locked = await redis.set(key, PENDING, { nx: true, expiration });
   if (!locked) {
@@ -53,10 +53,7 @@ export const ensureDailyPost = async (
   }
 };
 
-export const todayPostId = async (
-  game: GameId,
-  today: string
-): Promise<string | null> => {
-  const id = await redis.get(dailyPostKey(game, today));
+export const todayPostId = async (today: string): Promise<string | null> => {
+  const id = await redis.get(dailyPostKey(today));
   return id && id !== PENDING ? id : null;
 };
