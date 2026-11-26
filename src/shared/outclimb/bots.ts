@@ -1,0 +1,63 @@
+import { makeRng } from '../rng.ts';
+import { Tower, type SimConfig, type SimResult } from './sim.ts';
+import { SIM } from './tuning.ts';
+
+// Bot players, for balance tests and the day's star targets. A bot taps
+// about every `cadenceMs`; with probability `accuracy` it waits for the hook
+// to line up for a PERFECT, otherwise it drops a little off-centre (mostly
+// against the lean, like a person would).
+
+/** Most pieces a run can have (endless practice is capped for bots). */
+const BOT_MAX_PIECES = 60;
+
+export const playBot = (
+  config: SimConfig,
+  accuracy: number,
+  seed: number,
+  cadenceMs: number = SIM.botCadenceMs
+): SimResult => {
+  const rng = makeRng(seed);
+  const tower = new Tower(config);
+  const limit = config.pieceCount ?? BOT_MAX_PIECES;
+  let prev = SIM.botFirstDropMs - cadenceMs;
+  while (!tower.finished && tower.dropped < limit) {
+    const desired = Math.max(tower.nextDropAt, prev + cadenceMs);
+    const top = tower.stack[tower.stack.length - 1];
+    const perfect = rng() < accuracy;
+    const off = SIM.botMissMin + rng() * (SIM.botMissMax - SIM.botMissMin);
+    // Like a real player, it usually leans its sloppy drops back against
+    // the tower's lean rather than at random.
+    const fix = tower.lean > 0 ? -1 : 1;
+    const side = rng() < SIM.botLeanFix ? fix : rng() < 0.5 ? -1 : 1;
+    const target = (top?.x ?? 0) + (perfect ? 0 : side * off);
+    // Wait (up to one swing) for the hook to come round to the target.
+    let best = desired;
+    for (let t = desired; t < desired + SIM.swingPeriodMs; t += 5)
+      if (
+        Math.abs(tower.hookX(t) - target) < Math.abs(tower.hookX(best) - target)
+      )
+        best = t;
+    if (!tower.drop(best)) break;
+    prev = best;
+  }
+  tower.checkCaught(Infinity);
+  return tower.result();
+};
+
+/** Accuracy of the bots that set ⭐, ⭐⭐ and ⭐⭐⭐. */
+export const STAR_ACCURACY = [0.7, 0.85, 0.95] as const;
+
+/**
+ * The day's star targets, metres: the median score of three bots at each
+ * accuracy, never decreasing from one star to the next.
+ */
+export const starTargets = (config: SimConfig): [number, number, number] => {
+  const out: number[] = [];
+  for (const acc of STAR_ACCURACY) {
+    const scores = [1, 2, 3]
+      .map((k) => playBot(config, acc, config.seed + k * 7919).score)
+      .sort((a, b) => a - b);
+    out.push(Math.max(scores[1]!, out[out.length - 1] ?? 0));
+  }
+  return [out[0]!, out[1]!, out[2]!];
+};

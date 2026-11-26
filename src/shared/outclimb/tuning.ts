@@ -37,13 +37,31 @@ export const SIM = {
 
   // --- The chaser (a different one each day) ---
   /** Where it starts, metres (the top of Pip's rock is 0). */
-  chaserStart: -2,
-  /** It's happy this far behind Pip, metres; further back it speeds up. */
-  chaserComfort: 2.5,
-  /** Speed-up per metre beyond the comfort distance (0.35 = +35% per metre). */
-  chaserCatchUp: 0.35,
-  /** Everything chases faster as the run goes on (0.5 = +50% per minute). */
-  chaserRampPerMin: 0.5,
+  chaserStart: -6,
+  /** Rubber band: only when it's more than this far behind Pip, metres... */
+  chaserCatchUpFrom: 8,
+  /** ...it speeds up by this much per metre beyond that... */
+  chaserCatchUp: 0.05,
+  /** ...up to this multiplier at most. */
+  chaserCatchUpMax: 1.3,
+  /**
+   * Chaser speed by UTC weekday, Sunday first: Mon/Tue easy, Wed–Fri medium,
+   * Sat hard, Sun hardest. Multiplies every chaser's climb rate.
+   */
+  weekSpeed: [1.8, 1.0, 1.0, 1.3, 1.3, 1.3, 1.6],
+  /** Speed for practice runs. */
+  practiceSpeed: 1.3,
+
+  // --- PERFECT fights back ---
+  /** A PERFECT stuns the alien for this long, ms. */
+  perfectStunMs: 1000,
+  /** ...and knocks it down this far, metres... */
+  perfectKnock: 1.5,
+  /** ...plus this much per combo step after the first... */
+  perfectKnockPerCombo: 0.25,
+  /** ...up to this much in one go. */
+  perfectKnockMax: 3,
+
   /** How far it jumps closer for every block you lose (miss or topple), metres. */
   chaserGainPerBlock: 1.0,
   /** How each chaser climbs. Rates are metres per second. */
@@ -55,8 +73,19 @@ export const SIM = {
     /** Fast, and flutters up and down by `jitter` metres. */
     bats: { rate: 0.34, jitter: 0.35, jitterPeriodMs: 1300 },
     /** Starts slow after each drop, speeds up by `extra` over `rampMs`. */
-    shadow: { rate: 0.18, extra: 0.42, rampMs: 3000 },
+    shadow: { rate: 0.18, extra: 0.3, rampMs: 3000 },
   },
+  // --- Bot players (balance tests and star targets) ---
+  /** Seconds between a bot's taps, ms. */
+  botCadenceMs: 2500,
+  /** When a bot's first tap comes, ms. */
+  botFirstDropMs: 1500,
+  /** How far off-centre a bot's non-PERFECT drops land, metres. */
+  botMissMin: 0.15,
+  botMissMax: 0.55,
+  /** How often a bot's off-centre drop leans against the tower's lean, 0..1. */
+  botLeanFix: 0.7,
+
   /** Extra metres for surviving all the pieces (combo bonus counts too). */
   survivalBonus: 5,
 } as const;
@@ -82,8 +111,8 @@ export const FEEL = {
   chaserEase: 9,
 
   // --- Urgency ---
-  /** Danger starts when the chaser is this close below Pip, metres. */
-  dangerRange: 5.5,
+  /** Urgency (heartbeat, red edge, HURRY!, tremble) starts this close, metres. */
+  dangerRange: 3,
   /** Seconds between heartbeats when safe, and at full danger. */
   beatSlowS: 1.0,
   beatFastS: 0.32,

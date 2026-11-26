@@ -231,7 +231,7 @@ export const OutclimbGame = (_props: GameProps) => {
         className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center"
         style={{ display: 'none' }}
       >
-        <div className="chip whitespace-nowrap px-3 py-1 text-sm font-black text-red-700">
+        <div className="chip whitespace-nowrap px-3 py-1 text-sm font-black text-stone-700">
           ▼ {info.emoji} <span ref={belowText} />
         </div>
       </div>

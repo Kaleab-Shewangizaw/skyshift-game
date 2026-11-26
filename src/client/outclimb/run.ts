@@ -338,9 +338,10 @@ export class Run {
     }
     this.danger += (target - this.danger) * Math.min(1, realDt * 4);
     if (this.tower.finished) return;
-    // A heartbeat from the first second, faster and louder as it closes in.
+    // A heartbeat once it's close, faster and louder as it closes in.
     this.beatIn -= realDt;
-    if (this.beatIn <= 0) {
+    if (this.danger < 0.03) this.beatIn = Math.min(this.beatIn, 0.15);
+    else if (this.beatIn <= 0) {
       sfx.heartbeat(this.danger);
       this.beatAt = this.realTime;
       this.beatIn =

@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { makeRng } from '../rng.ts';
 import { sincos } from './detmath.ts';
 import { dailyConfig, practiceConfig } from './daily.ts';
-import { Tower, chaserSpeed, makeConfig, simulate } from './sim.ts';
+import { STAR_ACCURACY, playBot, starTargets } from './bots.ts';
+import {
+  Tower,
+  chaserSpeed,
+  makeConfig,
+  perfectKnock,
+  simulate,
+} from './sim.ts';
 import { SIM } from './tuning.ts';
 
 // The swing and stacking rules, with no flood to get in the way.
@@ -181,9 +188,10 @@ const BLOB = SIM.chasers.blob.rate;
 
 void test('the blob climbs steadily from its start', () => {
   const tower = blob();
+  const rate = BLOB * tower.config.speed;
   assert.equal(tower.chaserY(0), SIM.chaserStart);
   assert.ok(
-    Math.abs(tower.chaserY(4000) - (SIM.chaserStart + 4 * BLOB)) < 1e-12
+    Math.abs(tower.chaserY(4000) - (SIM.chaserStart + 4 * rate)) < 1e-12
   );
 });
 
@@ -195,18 +203,14 @@ void test('a missed block lets the chaser jump one block-gain closer', () => {
   const e = tower.drop(t);
   assert.equal(e?.result, 'miss');
   assert.equal(e?.gain, SIM.chaserGainPerBlock);
+  assert.equal(e?.knock, 0);
   assert.ok(
     Math.abs((e?.chaserY ?? 0) - (before + SIM.chaserGainPerBlock)) < 1e-12
-  );
-  // And it keeps climbing from there, at its (rubber-banded) speed.
-  const speed = chaserSpeed(t, e!.height - e!.chaserY);
-  assert.ok(
-    Math.abs(tower.chaserY(t + 1000) - (e!.chaserY + BLOB * speed)) < 1e-9
   );
 });
 
 void test('toppled blocks each let it jump closer', () => {
-  const tower = new Tower(makeConfig(1234, null, 'blob'));
+  const tower = blob();
   dropAt(tower, 0);
   // (The jump may well catch Pip on the spot: that's allowed.)
   const e = [0.7, 1.4, 2.1]
@@ -216,11 +220,37 @@ void test('toppled blocks each let it jump closer', () => {
   assert.equal(e.gain, SIM.chaserGainPerBlock * e.toppled.length);
 });
 
+void test('a PERFECT stuns the alien and knocks it down', () => {
+  const tower = blob();
+  const t = timeFor(tower, 0);
+  const before = tower.chaserY(t);
+  const e = tower.drop(t);
+  assert.equal(e?.result, 'perfect');
+  assert.equal(e?.knock, SIM.perfectKnock);
+  assert.equal(e?.stunUntil, t + SIM.perfectStunMs);
+  assert.ok(Math.abs(tower.chaserY(t) - (before - SIM.perfectKnock)) < 1e-12);
+  // Stunned: not climbing for the stun time, then climbing again.
+  assert.equal(tower.chaserY(t + SIM.perfectStunMs - 1), tower.chaserY(t));
+  assert.ok(tower.chaserY(t + SIM.perfectStunMs + 500) > tower.chaserY(t));
+});
+
+void test('knockback grows with the combo, up to a cap', () => {
+  assert.equal(perfectKnock(1), SIM.perfectKnock);
+  assert.equal(perfectKnock(2), SIM.perfectKnock + SIM.perfectKnockPerCombo);
+  assert.equal(perfectKnock(50), SIM.perfectKnockMax);
+  const tower = blob();
+  const knocks = [0, 1, 2].map(
+    () => dropAt(tower, tower.stack.at(-1)?.x ?? 0).knock
+  );
+  assert.ok(knocks[2]! > knocks[1]! && knocks[1]! > knocks[0]!);
+});
+
 void test('with no taps, the chaser catches Pip on the rock', () => {
-  const r = simulate([], makeConfig(1, SIM.officialPieces, 'blob'));
+  const cfg = makeConfig(1, SIM.officialPieces, 'blob');
+  const r = simulate([], cfg);
   assert.equal(r.outcome, 'caught');
   // On the 10 ms grid, at the first moment it reaches the rock top.
-  const exact = (-SIM.chaserStart / BLOB) * 1000;
+  const exact = (-SIM.chaserStart / (BLOB * cfg.speed)) * 1000;
   assert.ok(r.endT !== null && r.endT >= exact && r.endT < exact + 10);
   assert.equal(r.score, 0);
 });
@@ -232,7 +262,7 @@ void test('caught mid-run: later taps are ignored and no bonus is paid', () => {
   tower.drop(times[0]!);
   times.push(timeFor(tower, 0));
   tower.drop(times[1]!);
-  const late = [60_000, 61_000, 62_000];
+  const late = [600_000, 601_000, 602_000];
   const r = simulate([...times, ...late], cfg);
   assert.equal(r.outcome, 'caught');
   assert.equal(r.dropped, 2);
@@ -257,33 +287,27 @@ void test('a mistake that brings the chaser up to Pip catches Pip at once', () =
   assert.equal(tower.endT, t);
 });
 
-void test('the further behind, the faster it climbs (it never falls far back)', () => {
-  assert.equal(chaserSpeed(0, SIM.chaserComfort), 1);
-  assert.equal(chaserSpeed(0, 0), 1);
-  assert.ok(
-    Math.abs(
-      chaserSpeed(0, SIM.chaserComfort + 4) - (1 + 4 * SIM.chaserCatchUp)
-    ) < 1e-12
-  );
-  // A tall, fast tower: build 12 perfect blocks as quickly as possible.
-  const tower = blob();
-  for (let i = 0; i < 12; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
-  const t = tower.nextDropAt;
-  assert.ok(tower.height - tower.chaserY(t) < 6, 'the chaser kept up');
+void test('the rubber band only pulls from far behind, and gently', () => {
+  assert.equal(chaserSpeed(0), 1);
+  assert.equal(chaserSpeed(SIM.chaserCatchUpFrom), 1);
+  assert.ok(chaserSpeed(SIM.chaserCatchUpFrom + 2) > 1);
+  assert.equal(chaserSpeed(1000), SIM.chaserCatchUpMax);
 });
 
-void test('the chase gets faster as the run goes on', () => {
-  assert.ok(chaserSpeed(60_000, 0) > chaserSpeed(0, 0));
-  assert.ok(
-    Math.abs(chaserSpeed(60_000, 0) - (1 + SIM.chaserRampPerMin)) < 1e-12
-  );
+void test('a player playing well visibly pulls away', () => {
+  const tower = blob();
+  const gaps: number[] = [];
+  for (let i = 0; i < 12; i++) {
+    const e = dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+    gaps.push(e.height - e.chaserY);
+  }
+  assert.ok(gaps[11]! > gaps[2]! + 4, gaps.map((g) => g.toFixed(1)).join(' '));
 });
 
-void test('stop tapping on a tall tower and it catches Pip within seconds', () => {
+void test('stop tapping and it still comes for Pip', () => {
   const tower = blob();
   for (let i = 0; i < 12; i++) dropAt(tower, tower.stack.at(-1)?.x ?? 0);
-  const last = tower.nextDropAt - SIM.dropGapMs;
-  assert.ok(tower.caughtAt() - last < 15_000);
+  assert.ok(tower.caughtAt() < Infinity);
 });
 
 void test('each chaser climbs in its own way', () => {
@@ -354,4 +378,53 @@ void test('daily chapters: deterministic, never the same chaser two days running
   }
   assert.equal(practiceConfig(7, 'bats').chaser, 'bats');
   assert.equal(practiceConfig(7).pieceCount, null);
+});
+
+// --- Balance (bots tap every 2.5 s) ---
+
+const MONDAYS = ['2026-11-30', '2026-12-07', '2026-12-14'];
+const SUNDAYS = ['2026-12-06', '2026-12-13', '2026-12-20'];
+const survivals = (dateKey: string, accuracy: number) =>
+  Array.from({ length: 10 }, (_, k) =>
+    playBot(dailyConfig(dateKey), accuracy, 500 + k)
+  ).filter((r) => r.outcome === 'survived').length;
+
+void test('balance: a 70% PERFECT player survives Mondays comfortably', () => {
+  for (const d of MONDAYS) assert.ok(survivals(d, 0.7) >= 8, d);
+});
+
+void test('balance: a 30% PERFECT player gets caught on Sundays', () => {
+  for (const d of SUNDAYS) assert.ok(survivals(d, 0.3) <= 1, d);
+});
+
+void test('balance: bots are deterministic and replay exactly', () => {
+  const cfg = dailyConfig('2026-12-03');
+  const a = playBot(cfg, 0.7, 42);
+  assert.deepEqual(playBot(cfg, 0.7, 42), a);
+  const replay = simulate(
+    a.events.map((e) => e.t),
+    cfg
+  );
+  assert.equal(replay.score, a.score);
+  assert.equal(replay.outcome, a.outcome);
+  assert.equal(replay.endT, a.endT);
+});
+
+void test('weekly curve: Mon/Tue easy, Wed–Fri medium, Sat hard, Sun hardest', () => {
+  const speed = (d: string) => dailyConfig(d).speed;
+  // 2026-11-30 is a Monday.
+  const [mon, tue, wed, thu, fri, sat, sun] = [0, 1, 2, 3, 4, 5, 6].map((i) =>
+    speed(new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10))
+  );
+  assert.equal(mon, tue);
+  assert.ok(wed! > mon! && wed === thu && thu === fri);
+  assert.ok(sat! > fri! && sun! > sat!);
+});
+
+void test('star targets rise with accuracy and are the same every time', () => {
+  const cfg = dailyConfig('2026-12-03');
+  const stars = starTargets(cfg);
+  assert.equal(stars.length, STAR_ACCURACY.length);
+  assert.ok(stars[0] > 0 && stars[0] <= stars[1] && stars[1] <= stars[2]);
+  assert.deepEqual(starTargets(cfg), stars);
 });

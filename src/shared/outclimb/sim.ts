@@ -31,18 +31,22 @@ export type SimConfig = {
   swingPeriodMs: number;
   /** Who's chasing Pip; null = nobody (for tests). */
   chaser: Chaser | null;
+  /** Multiplies the chaser's climb (the day's difficulty). */
+  speed: number;
 };
 
 export const makeConfig = (
   seed: number,
   pieceCount: number | null,
-  chaser: Chaser | null = 'blob'
+  chaser: Chaser | null = 'blob',
+  speed: number = SIM.practiceSpeed
 ): SimConfig => ({
   seed,
   pieceCount,
   swingAmp: SIM.swingAmp,
   swingPeriodMs: SIM.swingPeriodMs,
   chaser,
+  speed,
 });
 
 export type Placed = {
@@ -89,6 +93,10 @@ export type DropEvent = {
   topX: number;
   /** How far the chaser jumped closer because of lost blocks, metres. */
   gain: number;
+  /** How far a PERFECT knocked the chaser down, metres (0 otherwise). */
+  knock: number;
+  /** The chaser is stunned (not climbing) until this time, ms. */
+  stunUntil: number;
   /** Chaser height right after this drop, metres. */
   chaserY: number;
   outcome: Outcome;
@@ -112,15 +120,26 @@ export type SimResult = {
 const BASE = { x: 0, w: SIM.baseW };
 
 /**
- * How fast the chaser climbs from time t when it is `behind` metres below
- * Pip: it never falls far back (it speeds up), and it speeds up with time.
+ * Rubber band: the chaser climbs faster when it's far behind Pip, so it never
+ * drops out of the race, but gently (capped) so good play pulls away.
  */
-export const chaserSpeed = (t: number, behind: number): number =>
-  (1 + (SIM.chaserRampPerMin * t) / 60_000) *
-  (1 + SIM.chaserCatchUp * Math.max(0, behind - SIM.chaserComfort));
+export const chaserSpeed = (behind: number): number =>
+  Math.min(
+    SIM.chaserCatchUpMax,
+    1 + SIM.chaserCatchUp * Math.max(0, behind - SIM.chaserCatchUpFrom)
+  );
+
+/** Knockback for a PERFECT at this combo count, metres. */
+export const perfectKnock = (combo: number): number =>
+  Math.min(
+    SIM.perfectKnockMax,
+    SIM.perfectKnock + SIM.perfectKnockPerCombo * Math.max(0, combo - 1)
+  );
 
 /** How far ahead caughtAt() looks, ms. */
-const CATCH_HORIZON_MS = 20 * 60 * 1000;
+const CATCH_HORIZON_MS = 30 * 60 * 1000;
+/** Being caught is checked on this grid, ms. */
+const GRID = 10;
 
 /**
  * Worst support ratio in the tower: for each level (the base, then each
@@ -168,14 +187,12 @@ export class Tower {
   private omega: number;
   /** Chaser height at chaserT, not counting its wobble. */
   private chaserBase: number = SIM.chaserStart;
+  /** It climbs from here on (later than the last drop while it's stunned). */
   private chaserT = 0;
-  /**
-   * Speed multiplier for the chaser since chaserT: the run's age and how far
-   * behind it is, both fixed at chaserT so the climb stays closed-form.
-   */
+  /** Rubber-band multiplier since the last drop (fixed per drop). */
   private chaserMul = 1;
-  /** Cached result of caughtAt() until the next drop. */
-  private caughtCache: number | null = null;
+  /** Next grid time the catch check hasn't looked at yet, ms. */
+  private scanT = 0;
 
   constructor(config: SimConfig) {
     this.config = config;
@@ -215,47 +232,56 @@ export class Tower {
     if (kind === null) return SIM.chaserStart;
     if (this.endT !== null) t = Math.min(t, this.endT);
     const last = this.lastT ?? 0;
-    return (
-      this.chaserBase +
-      this.chaserMul * climbed(kind, this.chaserT, t, last) +
-      wobble(kind, t)
-    );
+    const climb =
+      t > this.chaserT
+        ? this.config.speed *
+          this.chaserMul *
+          climbed(kind, this.chaserT, t, last)
+        : 0;
+    return this.chaserBase + climb + wobble(kind, t);
   }
 
   /**
-   * When the chaser reaches Pip if nothing changes, ms (Infinity if never).
-   * Found on a 10 ms grid, so it's exact and the same everywhere.
+   * When the chaser reaches Pip if nothing changes, ms (Infinity if never
+   * within half an hour). Checked on a 10 ms grid, so it's the same
+   * everywhere. Doesn't change any state.
    */
   caughtAt(): number {
-    if (this.caughtCache !== null) return this.caughtCache;
-    let found = Infinity;
-    if (this.config.chaser !== null) {
-      const pip = this.height;
-      const from = this.chaserT;
-      if (this.chaserY(from) >= pip) found = from;
-      else
-        for (
-          let t = Math.ceil(from / 10) * 10;
-          t <= from + CATCH_HORIZON_MS;
-          t += 10
-        )
-          if (this.chaserY(t) >= pip) {
-            found = t;
-            break;
-          }
-    }
-    this.caughtCache = found;
-    return found;
+    if (this.outcome === 'caught') return this.endT ?? Infinity;
+    if (this.config.chaser === null) return Infinity;
+    const pip = this.height;
+    for (let g = this.scanT; g <= this.scanT + CATCH_HORIZON_MS; g += GRID)
+      if (this.chaserY(g) >= pip) return g;
+    return Infinity;
   }
 
-  /** Mark the run caught if the chaser has reached Pip by time t. */
+  /**
+   * Mark the run caught if the chaser reaches Pip by time t. Scans forward
+   * from where the last check stopped, so calling it every frame is cheap.
+   */
   checkCaught(t: number): boolean {
     if (this.outcome !== 'running') return this.outcome === 'caught';
-    const c = this.caughtAt();
-    if (c === Infinity || c > t) return false;
-    this.outcome = 'caught';
-    this.endT = c;
-    return true;
+    if (this.config.chaser === null) return false;
+    const pip = this.height;
+    const until = Math.min(t, this.scanT + CATCH_HORIZON_MS);
+    for (let g = this.scanT; g <= until; g += GRID)
+      if (this.chaserY(g) >= pip) {
+        this.outcome = 'caught';
+        this.endT = g;
+        return true;
+      }
+    this.scanT = Math.floor(until / GRID) * GRID + GRID;
+    return false;
+  }
+
+  /** Caught right now at time t (after a drop changed things)? */
+  private caughtNow(t: number): void {
+    if (this.config.chaser === null || this.outcome !== 'running') return;
+    if (this.chaserY(t) >= this.height) {
+      this.outcome = 'caught';
+      this.endT = t;
+    }
+    this.scanT = Math.floor(t / GRID) * GRID + GRID;
   }
 
   /** Hook position at time t (t >= the last drop), metres. */
@@ -329,17 +355,25 @@ export class Tower {
     }
     this.lean = stability(this.stack).lean;
 
-    // Every lost block lets the chaser jump closer.
-    const gain = SIM.chaserGainPerBlock * lostBlocks;
+    // Settle where the chaser got to, then: every lost block lets it jump
+    // closer; a PERFECT stuns it and knocks it down.
     const kind = this.config.chaser;
-    if (kind !== null)
+    const gain = kind === null ? 0 : SIM.chaserGainPerBlock * lostBlocks;
+    const knock =
+      kind !== null && result === 'perfect' ? perfectKnock(this.combo) : 0;
+    if (kind !== null && t > this.chaserT)
       this.chaserBase +=
-        this.chaserMul * climbed(kind, this.chaserT, t, prevDrop) + gain;
-    this.chaserT = t;
-    this.chaserMul = chaserSpeed(t, this.height - this.chaserBase);
-    this.caughtCache = null;
+        this.config.speed *
+        this.chaserMul *
+        climbed(kind, this.chaserT, t, prevDrop);
+    this.chaserBase += gain - knock;
+    this.chaserT = Math.max(
+      this.chaserT,
+      t + (knock > 0 ? SIM.perfectStunMs : 0)
+    );
+    this.chaserMul = chaserSpeed(this.height - this.chaserBase);
     // A jump (or a topple dropping Pip) can mean it has Pip right now.
-    this.checkCaught(t);
+    this.caughtNow(t);
     if (
       this.outcome === 'running' &&
       this.config.pieceCount !== null &&
@@ -372,7 +406,9 @@ export class Tower {
       lean: this.lean,
       height: this.height,
       topX: this.stack[this.stack.length - 1]?.x ?? 0,
-      gain: kind === null ? 0 : gain,
+      gain,
+      knock,
+      stunUntil: this.chaserT,
       chaserY: this.chaserY(t),
       outcome: this.outcome,
     };
