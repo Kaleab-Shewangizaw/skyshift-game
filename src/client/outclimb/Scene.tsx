@@ -73,8 +73,8 @@ const CameraRig = ({
     const sy = Math.cos(t * 53) * s * 0.7;
     // Centre the free area between the HUD bars.
     const shift = ((insetBottom - insetTop) / 2 / size.height) * fullH;
-    cam.position.set(sx, run.camY + sy - shift, dist);
-    cam.lookAt(sx * 0.5, run.camY - shift, 0);
+    cam.position.set(run.camX + sx, run.camY + sy - shift, dist);
+    cam.lookAt(run.camX + sx * 0.5, run.camY - shift, 0);
     if (cam.fov !== FOV) {
       cam.fov = FOV;
       cam.updateProjectionMatrix();
@@ -233,14 +233,14 @@ const Crane = ({
       if (!g) return;
       const y = base + i * SEG;
       g.visible = y + SEG <= cabY && y >= -2;
-      g.position.set(MAST_X, y, -0.6);
+      g.position.set(h.pivotX + MAST_X, y, -0.6);
     });
-    top.current?.position.set(MAST_X, cabY, -0.6);
+    top.current?.position.set(h.pivotX + MAST_X, cabY, -0.6);
     if (rope.current) {
-      const dx = h.x;
+      const dx = h.x - h.pivotX;
       const len = Math.sqrt(dx * dx + (h.pivotY - h.y) ** 2);
       rope.current.scale.y = len;
-      rope.current.position.set(dx / 2, (h.pivotY + h.y) / 2, 0);
+      rope.current.position.set(h.pivotX + dx / 2, (h.pivotY + h.y) / 2, 0);
       rope.current.rotation.z = h.angle;
     }
     if (hook.current) {

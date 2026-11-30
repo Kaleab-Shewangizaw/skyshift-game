@@ -163,9 +163,11 @@ const CATCH_HORIZON_MS = 30 * 60 * 1000;
 const GRID = 10;
 
 /**
- * Worst support ratio in the tower: for each level (the base, then each
- * piece), (centre of mass above it − its centre) / its half-width.
- * |ratio| > 1 means it can't hold what's on it.
+ * Worst support ratio in the live top of the tower: for each level that
+ * holds part of the top SIM.settleWindow pieces, (centre of mass above it −
+ * its centre) / its half-width. |ratio| > 1 means it can't hold what's on
+ * it. Pieces further down have settled: they are solid ground, so an old
+ * mistake deep in the tower can never bring it down later.
  */
 const stability = (
   stack: readonly Placed[]
@@ -175,7 +177,8 @@ const stability = (
   // Walk down from the top, accumulating mass and moment of the load.
   let mass = 0;
   let moment = 0;
-  for (let k = stack.length - 1; k >= -1; k--) {
+  const lowest = Math.max(-1, stack.length - 1 - SIM.settleWindow);
+  for (let k = stack.length - 1; k >= lowest; k--) {
     const above = stack[k + 1];
     if (above) {
       mass += above.mass;
@@ -314,11 +317,16 @@ export class Tower {
     this.scanT = Math.floor(t / GRID) * GRID + GRID;
   }
 
+  /** The crane swings around the top piece (the tower can drift). */
+  get swingCentre(): number {
+    return this.stack[this.stack.length - 1]?.x ?? BASE.x;
+  }
+
   /** Hook position at time t (t >= the last drop), metres. */
   hookX(t: number): number {
     const since = this.lastT === null ? t : t - this.lastT;
     const a = (this.phase + this.omega * since) % (2 * Math.PI);
-    return this.config.swingAmp * detSin(a);
+    return this.swingCentre + this.config.swingAmp * detSin(a);
   }
 
   /** The piece that drops next (all standard blocks for now). */

@@ -69,7 +69,7 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
     ships.current.forEach((g, i) => {
       if (!g) return;
       g.position.set(
-        (i - 1) * 10 + Math.sin(t * 0.3 + i) * 2.5,
+        run.camX + (i - 1) * 10 + Math.sin(t * 0.3 + i) * 2.5,
         run.camY + 7 + i * 1.8 + Math.sin(t * 0.8 + i * 2) * 0.4,
         -24 - i * 5
       );

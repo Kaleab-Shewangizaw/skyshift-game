@@ -61,14 +61,17 @@ void test('the same drop times always give the same run', () => {
   );
 });
 
-void test('the hook swings within its amplitude and never jumps at a drop', () => {
+void test('the hook swings around the top piece, and the swing never jumps', () => {
   const tower = new Tower(config);
   for (let i = 0; i < 10; i++) {
     const t = tower.nextDropAt + 333 * (i + 1);
-    const before = tower.hookX(t);
+    const before = tower.hookX(t) - tower.swingCentre;
     assert.ok(Math.abs(before) <= SIM.swingAmp + 1e-9);
     tower.drop(t);
-    assert.ok(Math.abs(tower.hookX(t) - before) < 1e-9, `drop ${i}`);
+    // The centre moves to the new top; where it is in its swing doesn't.
+    assert.equal(tower.swingCentre, tower.stack.at(-1)?.x ?? 0);
+    const after = tower.hookX(t) - tower.swingCentre;
+    assert.ok(Math.abs(after - before) < 1e-9, `drop ${i}`);
   }
 });
 
@@ -158,6 +161,32 @@ void test('a leaning stack topples from the lowest level that fails', () => {
     assert.ok(Math.abs(com - sup.x) <= sup.w / 2 + 1e-9);
   }
   assert.ok(Math.abs(tower.lean) <= 1);
+});
+
+void test('only the top of the tower can topple: lower down has settled', () => {
+  const tower = new Tower(config);
+  // A stack that drifts right a little every piece: over the whole tower,
+  // far past what the bottom could hold (the old rule would topple it),
+  // but fine within any SIM.settleWindow pieces.
+  for (let i = 0; i < SIM.settleWindow + 12; i++) {
+    const e = dropAt(tower, (tower.stack.at(-1)?.x ?? 0) + 0.2);
+    assert.equal(e.toppled.length, 0, `drop ${i}`);
+  }
+  assert.ok(tower.stack.at(-1)!.x > SIM.baseW);
+  assert.equal(tower.stack.length, SIM.settleWindow + 12);
+});
+
+void test('a bad drop can still topple the live top of the tower', () => {
+  const tower = new Tower(config);
+  for (let i = 0; i < SIM.settleWindow + 4; i++)
+    dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+  // Drift hard one way within the live top until it goes.
+  let e = dropAt(tower, tower.stack.at(-1)!.x + 0.9);
+  for (let i = 0; i < 6 && !e.toppled.length; i++)
+    e = dropAt(tower, tower.stack.at(-1)!.x + 0.9);
+  assert.ok(e.toppled.length > 0);
+  // Never more than the live window goes.
+  assert.ok(e.toppled.length <= SIM.settleWindow + 1);
 });
 
 void test('lean grows as the stack drifts to one side', () => {

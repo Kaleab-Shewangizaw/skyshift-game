@@ -13,8 +13,10 @@ catch up. It never ends: the higher Pip gets, the faster it climbs.
 - **Land it centred for a PERFECT.** Pip throws a bolt at the alien: it's
   stunned for a second and knocked down (further with every combo step).
   Every 5th combo step is a **grapple burst** that leaves it well behind.
-- **Off-centre** blocks land where they fall and make the tower lean. Too
-  much lean and the top topples off.
+- **Off-centre** pieces land where they fall and make the tower lean. Too
+  much lean and the top topples off, but only the **top 8 pieces** can
+  topple: lower down the pile has settled, so an old mistake never brings
+  a good run down later. The crane follows the top of the pile.
 - **The chase.** The alien is always right below Pip, never more than 4 m
   back. A **bump** (a miss, a topple, or a block landed far off-centre) puts
   it right behind Pip. **Bump again while it's that close and it has Pip.**

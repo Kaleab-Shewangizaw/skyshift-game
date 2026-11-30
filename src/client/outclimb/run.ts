@@ -158,6 +158,9 @@ export class Run {
   shake = 0;
   /** Eased top of the current building's tower (crane and camera follow). */
   craneTop = 0;
+  /** The crane follows the top piece sideways (fast), the camera too (gently). */
+  craneX = 0;
+  camX = 0;
   camY = 2;
   /** The alien as drawn: eases toward the sim, so a jump reads as a lunge. */
   chaserY: number;
@@ -235,21 +238,29 @@ export class Run {
   }
 
   /** Hook position and rope angle (a real pendulum arc around the pivot). */
-  hook(): { x: number; y: number; angle: number; pivotY: number } {
+  hook(): {
+    x: number;
+    y: number;
+    angle: number;
+    pivotX: number;
+    pivotY: number;
+  } {
+    // Where the hook is in its swing, around the (eased) crane position.
     const swing = this.tower.finished
       ? 0
       : this.tower.hookX(
           Math.max(this.clockMs, this.tower.nextDropAt - SIM.dropGapMs)
-        );
+        ) - this.tower.swingCentre;
     const pivotY = this.craneTop + FEEL.hookGap + FEEL.ropeLength;
     const L = FEEL.ropeLength;
     // After a drop, the next piece is lowered in on the rope from above.
     const lift = (1 - this.arrival) ** 2 * 3;
     const y = pivotY - Math.sqrt(Math.max(0, L * L - swing * swing)) + lift;
     return {
-      x: swing,
+      x: this.craneX + swing,
       y,
       angle: Math.asin(Math.max(-1, Math.min(1, swing / L))),
+      pivotX: this.craneX,
       pivotY,
     };
   }
@@ -404,6 +415,10 @@ export class Run {
     const ease = 1 - Math.exp(-realDt * FEEL.cameraEase);
     this.craneTop += (topY - this.craneTop) * ease;
     this.camY += (this.craneTop + FEEL.cameraAboveTop - this.camY) * ease;
+    this.craneX +=
+      (this.tower.swingCentre - this.craneX) *
+      (1 - Math.exp(-realDt * FEEL.craneFollow));
+    this.camX += (this.craneX - this.camX) * ease;
     this.shake *= Math.exp(-realDt * FEEL.shakeDecay);
 
     this.updatePip(dt);

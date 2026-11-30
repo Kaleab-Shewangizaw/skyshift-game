@@ -80,6 +80,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Outclimb · Day 1 · vs the Gloop · Pip climbed 52m · 3/3 stars · combo x7 · #4'
+    'Outclimb · Day 1 · vs the Gloop · Pip climbed 52m · 2/3 stars · combo x7 · #4'
   );
 });

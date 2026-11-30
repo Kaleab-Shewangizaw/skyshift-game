@@ -21,6 +21,9 @@ export const SIM = {
   /** Landing within this fraction of the piece's width = PERFECT (snaps centred). */
   perfectThreshold: 0.05,
 
+  /** Only the top this-many pieces can topple; below that, it's settled. */
+  settleWindow: 8,
+
   // --- Pieces and base ---
   blockW: 2.0,
   blockH: 0.8,
@@ -155,6 +158,8 @@ export const FEEL = {
   pipPanicGap: 1.6,
 
   // --- Camera ---
+  /** How fast the crane slides over to a new top piece (1/s). */
+  craneFollow: 8,
   /** Camera follow speed; higher = snappier (1/s). */
   cameraEase: 2.6,
   /** Camera shake per unit of impact, metres. */
