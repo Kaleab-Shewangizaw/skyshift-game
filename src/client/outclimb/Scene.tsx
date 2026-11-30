@@ -72,9 +72,8 @@ const CameraRig = ({
     const sy = Math.cos(t * 53) * s * 0.7;
     // Centre the free area between the HUD bars.
     const shift = ((insetBottom - insetTop) / 2 / size.height) * fullH;
-    const cx = run.craneX;
-    cam.position.set(cx + sx, run.camY + sy - shift, dist);
-    cam.lookAt(cx + sx * 0.5, run.camY - shift, 0);
+    cam.position.set(sx, run.camY + sy - shift, dist);
+    cam.lookAt(sx * 0.5, run.camY - shift, 0);
     if (cam.fov !== FOV) {
       cam.fov = FOV;
       cam.updateProjectionMatrix();
@@ -164,18 +163,18 @@ const Crane = ({
   useFrame(() => {
     const run = runRef.current;
     const h = run.hook();
-    const mastX = run.craneX - FEEL.viewWidth / 2 - 0.6;
+    const mastX = -FEEL.viewWidth / 2 - 0.6;
     if (mast.current) {
       const top = h.pivotY + 0.6;
       mast.current.scale.y = top + 3;
       mast.current.position.set(mastX, (top - 3) / 2, -1.5);
     }
-    jib.current?.position.set(run.craneX, h.pivotY + 0.25, 0);
+    jib.current?.position.set(0, h.pivotY + 0.25, 0);
     if (rope.current) {
-      const dx = h.x - run.craneX;
+      const dx = h.x;
       const len = Math.sqrt(dx * dx + (h.pivotY - h.y) ** 2);
       rope.current.scale.y = len;
-      rope.current.position.set(run.craneX + dx / 2, (h.pivotY + h.y) / 2, 0);
+      rope.current.position.set(dx / 2, (h.pivotY + h.y) / 2, 0);
       rope.current.rotation.z = h.angle;
     }
     hook.current?.position.set(h.x, h.y, 0);
@@ -268,8 +267,8 @@ export type SceneProps = {
   /** Index of the piece on the hook. */
   nextIndex: number;
   chaser: Chaser;
-  /** Buildings reached so far. */
-  buildings: BuildingInfo[];
+  /** The building the tower stands on. */
+  building: BuildingInfo;
   /** Changes for each new run, so its pieces mount fresh. */
   runKey: number;
   /** Freeze the run (menus and result cards over the scene). */
@@ -283,7 +282,7 @@ export const Scene = ({
   pieces,
   nextIndex,
   chaser,
-  buildings,
+  building,
   runKey,
   paused,
   insetTop,
@@ -306,9 +305,7 @@ export const Scene = ({
     <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
     <Backdrop runRef={runRef} />
-    {buildings.map((b) => (
-      <BuildingBody key={`${runKey}:${b.k}`} b={b} />
-    ))}
+    <BuildingBody key={runKey} b={building} />
     <ChaserView runRef={runRef} kind={chaser} />
     <Bolts runRef={runRef} />
     <Pip runRef={runRef} />

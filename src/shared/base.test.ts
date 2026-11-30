@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { addDays, dayNumber, isDateKey, utcDateKey } from './day.ts';
 import { parsePostMeta, postTitle } from './games.ts';
 import { shareText } from './share.ts';
+import { SIM } from './outclimb/tuning.ts';
 import { parseSubmitRequest } from './validate.ts';
 
 void test('date keys are UTC days', () => {
@@ -20,7 +21,7 @@ void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-12-05'), 11);
   assert.equal(
     postTitle('outclimb', '2026-11-25'),
-    'Outclimb · Day 1 · 🟢 Gloop → 🦇 Swarm → 🗿 Brute'
+    'Outclimb · Day 1 · 🟢 Gloop'
   );
 });
 
@@ -44,7 +45,7 @@ void test('submit requests are validated', () => {
     [500, 100],
     [1.5],
     [-1],
-    Array.from({ length: 26 }, (_, i) => i * 1000),
+    Array.from({ length: SIM.maxPieces + 1 }, (_, i) => i * 1000),
   ])
     assert.equal(
       parseSubmitRequest({
@@ -70,7 +71,7 @@ void test('share text', () => {
       {
         game: 'outclimb',
         dropTimes: [],
-        outcome: 'survived',
+        outcome: 'caught',
         height: 51.6,
         score: 52.1,
         bestCombo: 7,
@@ -79,6 +80,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Outclimb · Day 1 · 🟢→🦇→🗿 · Pip climbed 52m ⭐⭐⭐ · escaped · #4'
+    'Outclimb · Day 1 · 🟢 · Pip climbed 52m · combo x7 · #4'
   );
 });

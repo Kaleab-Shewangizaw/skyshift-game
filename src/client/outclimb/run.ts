@@ -5,17 +5,14 @@ import { sfx } from '../lib/sfx';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
-// only hears about drops, landings, pops, buildings and the end through the
-// listeners. Everything here is in world coordinates: building k stands at
-// x = buildingX(k), and heights are absolute.
-
-export const buildingX = (k: number) => k * FEEL.buildingGap;
+// only hears about drops, landings, pops and the end through the
+// listeners. Everything here is in world coordinates: the building stands
+// at x = 0 and its roof (the base the blocks stand on) is at y = 0.
 
 export type VisState = 'falling' | 'placed' | 'toppling' | 'missed';
 
 export type VisPiece = {
   index: number;
-  building: number;
   w: number;
   h: number;
   state: VisState;
@@ -64,16 +61,7 @@ export type Bolt = {
 };
 
 export type PipState =
-  | 'idle'
-  | 'ledge'
-  | 'hop'
-  | 'fall'
-  | 'cheer'
-  | 'grapple'
-  | 'run'
-  | 'leap'
-  | 'caught'
-  | 'escaped';
+  'idle' | 'ledge' | 'hop' | 'fall' | 'cheer' | 'grapple' | 'caught';
 
 /** Pip, the climber. Purely visual: the sim only knows the tower height. */
 export type Pip = {
@@ -103,33 +91,33 @@ export type Pop =
   | { id: number; kind: 'perfect'; combo: number }
   | { id: number; kind: 'grapple' }
   | { id: number; kind: 'miss' }
-  | { id: number; kind: 'topple'; count: number };
+  | { id: number; kind: 'topple'; count: number }
+  | { id: number; kind: 'speed'; level: number };
 
 export type Hud = {
   score: number;
   height: number;
-  /** Combo bonus so far, metres (paid if Pip survives). */
+  /** Combo bonus so far, metres. */
   bonus: number;
   combo: number;
   dropped: number;
   lean: number;
   outcome: Outcome;
-  /** Which building Pip is on (0-based). */
-  building: number;
+  /** The rush level (the alien speeds up each level). */
+  level: number;
 };
 
 /** What React needs to mount a piece's mesh. */
 export type PieceInfo = { index: number; w: number; h: number };
 
-/** A building that's been reached: where it stands and its roof height. */
+/** The building the tower stands on: where it is and its roof height. */
 export type BuildingInfo = { k: number; x: number; roof: number; look: number };
 
 export type RunListeners = {
   onPieces: (pieces: PieceInfo[]) => void;
   onHud: (hud: Hud) => void;
   onPop: (pop: Pop) => void;
-  onBuildings?: (buildings: BuildingInfo[]) => void;
-  /** A new alien arrives ("THE SWARM"). */
+  /** The alien arrives ("THE SWARM"). */
   onSting?: (alien: Chaser) => void;
 };
 
@@ -150,21 +138,17 @@ export class Run {
   readonly pieces: VisPiece[] = [];
   readonly dust: Particle[] = [];
   readonly bolts: Bolt[] = [];
-  readonly buildings: BuildingInfo[];
+  readonly building: BuildingInfo;
   shake = 0;
   /** Eased top of the current building's tower (crane and camera follow). */
   craneTop = 0;
-  /** Eased x of the crane and camera (they move to each new building). */
-  craneX = 0;
   camY = 2;
   /** The alien as drawn: eases toward the sim, so a jump reads as a lunge. */
   chaserY: number;
   /** Run time of the alien's last lunge, and of the last bolt hit, s. */
   lungeAt = -1;
   hitAt = -1;
-  /** The alien is hidden during the rooftop cinematic, until its sting. */
-  alienShown = true;
-  /** Run time the current alien appeared, s (for a pop-in). */
+  /** Run time the alien appeared, s (for a pop-in). */
   alienAt = 0;
   /** The alien is stunned (not climbing) until this sim time, ms. */
   stunUntil = 0;
@@ -184,8 +168,6 @@ export class Run {
   beatAt = -10;
   private beatIn = 0.4;
   private growlIn = 3;
-  /** Run time a pending sting fires, s. */
-  private stingAt: number | null = null;
   /** performance.now() when the run ended, or null while it's running. */
   endedAt: number | null = null;
   private readonly on: RunListeners;
@@ -195,7 +177,7 @@ export class Run {
     this.on = on;
     this.tower = new Tower(config);
     this.chaserY = this.tower.chaserY(0);
-    this.buildings = [{ k: 0, x: 0, roof: 0, look: config.buildings[0]!.look }];
+    this.building = { k: 0, x: 0, roof: 0, look: config.look };
     this.pip = {
       state: 'idle',
       x: 0,
@@ -214,9 +196,9 @@ export class Run {
     };
   }
 
-  /** The alien on the building Pip is on now. */
+  /** The alien chasing Pip. */
   get chaser(): Chaser {
-    return this.config.buildings[this.tower.building]!.chaser;
+    return this.config.chaser;
   }
 
   get seed(): number {
@@ -225,11 +207,6 @@ export class Run {
 
   get clockMs(): number {
     return Math.round(this.time * 1000);
-  }
-
-  /** x of the building Pip is on. */
-  get buildingX(): number {
-    return buildingX(this.tower.building);
   }
 
   /** The next piece is on the hook and can be dropped. */
@@ -257,16 +234,16 @@ export class Run {
     const lift = (1 - this.arrival) ** 2 * 3;
     const y = pivotY - Math.sqrt(Math.max(0, L * L - swing * swing)) + lift;
     return {
-      x: this.craneX + swing,
+      x: swing,
       y,
       angle: Math.asin(Math.max(-1, Math.min(1, swing / L))),
       pivotY,
     };
   }
 
-  /** Base (roof) of the building Pip is on, as drawn. */
+  /** The roof the tower stands on. */
   private get roofY(): number {
-    return this.buildings[this.buildings.length - 1]!.roof;
+    return this.building.roof;
   }
 
   /** Sideways sway at height y, from the tower's lean. */
@@ -282,16 +259,11 @@ export class Run {
     );
   }
 
-  /** The top placed piece of the current building, as drawn. */
+  /** The top placed piece, as drawn. */
   private visibleTop(): VisPiece | null {
     let best: VisPiece | null = null;
     for (const p of this.pieces)
-      if (
-        p.state === 'placed' &&
-        p.building === this.tower.building &&
-        (!best || p.y > best.y)
-      )
-        best = p;
+      if (p.state === 'placed' && (!best || p.y > best.y)) best = p;
     return best;
   }
 
@@ -304,26 +276,24 @@ export class Run {
     this.heldGain += event.gain;
     this.heldKnock += event.knock;
     if (event.knock > 0) this.stunUntil = event.stunUntil;
-    const bx = buildingX(event.building);
     const fromY = h.y - HANG - event.h;
-    const toY = event.baseY + event.y;
+    const toY = event.y;
     const fall = Math.max(0.01, fromY - toY);
     this.pieces.push({
       index: event.index,
-      building: event.building,
       w: event.w,
       h: event.h,
       state: 'falling',
-      x: bx + event.releaseX,
+      x: event.releaseX,
       y: fromY,
       rot: -h.angle * 0.6,
       vx: 0,
       vy: 0,
       vr: 0,
-      fromX: bx + event.releaseX,
+      fromX: event.releaseX,
       fromY,
       fromRot: -h.angle * 0.6,
-      toX: bx + event.x,
+      toX: event.x,
       toY,
       fallT: 0,
       fallDur: Math.sqrt((2 * fall) / FEEL.fallGravity),
@@ -351,10 +321,8 @@ export class Run {
     // lands with the bolt.
     const target =
       this.tower.chaserY(this.clockMs) - this.heldGain + this.heldKnock;
-    if (this.alienShown)
-      this.chaserY +=
-        (target - this.chaserY) * Math.min(1, realDt * FEEL.chaserEase);
-    else this.chaserY = target;
+    this.chaserY +=
+      (target - this.chaserY) * Math.min(1, realDt * FEEL.chaserEase);
 
     let cleanup = false;
     for (const p of this.pieces) {
@@ -386,24 +354,15 @@ export class Run {
     stepParticles(this.dust, dt, 3);
     this.updateBolts();
 
-    // Camera and crane ease toward the current building's top; never snap.
+    // Camera and crane ease toward the tower top; never snap.
     const top = this.visibleTop();
     const topY = top ? top.y + top.h : this.roofY;
     const ease = 1 - Math.exp(-realDt * FEEL.cameraEase);
     this.craneTop += (topY - this.craneTop) * ease;
-    this.craneX += (this.buildingX - this.craneX) * ease;
     this.camY += (this.craneTop + FEEL.cameraAboveTop - this.camY) * ease;
     this.shake *= Math.exp(-realDt * FEEL.shakeDecay);
 
     this.updatePip(dt);
-    if (this.stingAt !== null && this.time >= this.stingAt) {
-      this.stingAt = null;
-      this.alienShown = true;
-      this.alienAt = this.time;
-      sfx.sting(this.chaser);
-      this.shake += 0.25;
-      this.on.onSting?.(this.chaser);
-    }
     this.updateUrgency(realDt);
 
     // The alien caught Pip (it can happen between taps).
@@ -443,8 +402,7 @@ export class Run {
     this.realTime += realDt;
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     let target = 0;
-    // Quiet on the rooftops between buildings.
-    if (!this.tower.finished && !this.tower.inTransition && this.alienShown) {
+    if (!this.tower.finished) {
       const gap = this.pip.y - this.chaserY;
       const chase = clamp(1 - (gap - 0.5) / (FEEL.dangerRange - 0.5));
       const lean = clamp(
@@ -489,15 +447,14 @@ export class Run {
   }
 
   private get pipBusy(): boolean {
-    const s = this.pip.state;
-    return s === 'caught' || s === 'escaped' || s === 'run' || s === 'leap';
+    return this.pip.state === 'caught';
   }
 
   /** A piece is coming: duck to the right-hand ledge, away from the alien. */
   private pipToLedge() {
     if (this.pipBusy) return;
     const top = this.visibleTop();
-    const cx = top ? top.x : this.buildingX;
+    const cx = top ? top.x : 0;
     const halfW = top ? top.w / 2 : SIM.baseW / 2;
     const topY = top ? top.y + top.h : this.roofY;
     this.pipMove('ledge', cx + (halfW + 0.12), topY - LEDGE_DROP, 0.14);
@@ -508,81 +465,34 @@ export class Run {
   private pipToTop(e: DropEvent, perfect: boolean) {
     const p = this.pip;
     if (this.pipBusy) return;
-    if (e.buildingDone && e.outcome === 'running') {
-      this.roofCinematic(e);
-      return;
-    }
-    const bx = buildingX(e.building);
     const falls = e.height < p.y - 0.2;
     p.cheerNext = perfect;
     p.grappleNext = e.grapple;
     if (falls) {
       // The ground went from under Pip: slip and drop to what's left.
-      this.pipMove('fall', bx + e.topX, e.height, 0);
+      this.pipMove('fall', e.topX, e.height, 0);
     } else {
-      this.pipMove('hop', bx + e.topX, e.height, FEEL.pipHopMs / 1000);
+      this.pipMove('hop', e.topX, e.height, FEEL.pipHopMs / 1000);
       sfx.hop();
     }
-  }
-
-  /**
-   * The rooftop: Pip sprints to the edge and leaps to the next building.
-   * The sim already moved on (a pause before the next drop, the alien
-   * still); this just shows it.
-   */
-  private roofCinematic(e: DropEvent) {
-    const k = this.tower.building;
-    const roof = e.height;
-    this.buildings.push({
-      k,
-      x: buildingX(k),
-      roof: this.tower.baseY,
-      look: this.config.buildings[k]!.look,
-    });
-    this.on.onBuildings?.([...this.buildings]);
-    this.alienShown = false;
-    // The old alien's pending jumps and knockback don't carry over.
-    this.heldGain = 0;
-    this.heldKnock = 0;
-    this.bolts.length = 0;
-    const edge = buildingX(e.building) + SIM.baseW / 2 - 0.1;
-    this.pipMove('run', edge, roof, FEEL.roofRunMs / 1000);
-    sfx.cheer();
   }
 
   private updatePip(dt: number) {
     const p = this.pip;
     const t = this.time - p.since;
-    if (p.state === 'ledge' || p.state === 'run') {
+    if (p.state === 'ledge') {
       const k = Math.min(1, t / p.dur);
       p.x = p.fromX + (p.toX - p.fromX) * k;
       p.y = p.fromY + (p.toY - p.fromY) * k;
-      if (p.state === 'run' && k >= 1) {
-        // Off the edge: leap to the next roof.
-        this.pipMove(
-          'leap',
-          this.buildingX,
-          this.tower.baseY,
-          FEEL.roofLeapMs / 1000
-        );
-        sfx.grapple();
-      }
-    } else if (p.state === 'hop' || p.state === 'leap') {
+    } else if (p.state === 'hop') {
       const k = Math.min(1, t / p.dur);
       p.x = p.fromX + (p.toX - p.fromX) * k;
       // A quadratic arc whose peak is above the higher end.
-      const apex = Math.max(p.fromY, p.toY) + (p.state === 'leap' ? 2 : 0.6);
+      const apex = Math.max(p.fromY, p.toY) + 0.6;
       const ctrl = 2 * apex - (p.fromY + p.toY) / 2;
       p.y =
         (1 - k) * (1 - k) * p.fromY + 2 * (1 - k) * k * ctrl + k * k * p.toY;
-      if (k >= 1) {
-        const leapt = p.state === 'leap';
-        this.pipLand();
-        if (leapt) {
-          this.stingAt = this.time + FEEL.stingDelayMs / 1000;
-          p.state = 'cheer';
-        }
-      }
+      if (k >= 1) this.pipLand();
     } else if (p.state === 'grapple') {
       // Zoom up on the grapple line, then drop back onto the tower.
       const up = FEEL.grappleUpMs / 1000;
@@ -618,12 +528,9 @@ export class Run {
       }
     }
     p.panic =
-      p.state !== 'escaped' &&
-      (p.state === 'caught' ||
-        (this.alienShown &&
-          !this.tower.inTransition &&
-          (Math.abs(this.tower.lean) > FEEL.leanWarn ||
-            p.y - this.chaserY < FEEL.pipPanicGap)));
+      p.state === 'caught' ||
+      Math.abs(this.tower.lean) > FEEL.leanWarn ||
+      p.y - this.chaserY < FEEL.pipPanicGap;
   }
 
   private pipLand() {
@@ -632,10 +539,6 @@ export class Run {
     p.y = p.toY;
     p.landedAt = this.time;
     p.since = this.time;
-    if (this.tower.outcome === 'survived') {
-      p.state = 'escaped';
-      return;
-    }
     if (p.grappleNext) {
       // Grapple burst: zoom up, then back down onto the same spot.
       p.grappleNext = false;
@@ -700,6 +603,12 @@ export class Run {
   }
 
   private afterLanding(e: DropEvent) {
+    // The rush: the alien just got faster. Say so, loudly.
+    if (e.levelUp && e.outcome === 'running') {
+      this.pop({ id: ++this.popId, kind: 'speed', level: e.level });
+      sfx.sting(this.chaser);
+      this.shake += 0.2;
+    }
     this.emitHud();
     if (e.outcome !== 'running') this.end();
   }
@@ -709,15 +618,11 @@ export class Run {
     this.endSent = true;
     this.endedAt = performance.now();
     const p = this.pip;
-    if (this.tower.outcome === 'caught') {
-      p.state = 'caught';
-      p.since = this.time;
-      p.toY = p.y;
-      sfx.caught();
-      this.shake += 0.4;
-    } else {
-      sfx.escaped();
-    }
+    p.state = 'caught';
+    p.since = this.time;
+    p.toY = p.y;
+    sfx.caught();
+    this.shake += 0.4;
     this.emitHud();
   }
 
@@ -787,7 +692,7 @@ export class Run {
       dropped: t.dropped,
       lean: t.lean,
       outcome: t.outcome,
-      building: t.building,
+      level: t.level,
     };
   }
 

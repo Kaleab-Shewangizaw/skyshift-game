@@ -17,14 +17,13 @@ import {
   practiceConfig,
   type Chaser,
 } from '../../shared/outclimb/daily';
-import { FEEL, SIM } from '../../shared/outclimb/tuning';
+import { FEEL } from '../../shared/outclimb/tuning';
 import { ResultCard } from '../app/ResultCard';
 import type { GameProps } from '../app/types';
 import { isMuted, setMuted, unlockAudio } from '../lib/sfx';
 import { useInsets } from '../lib/useInsets';
 import {
   Run,
-  type BuildingInfo,
   type Hud,
   type PieceInfo,
   type Pop,
@@ -55,7 +54,7 @@ const EMPTY_HUD: Hud = {
   dropped: 0,
   lean: 0,
   outcome: 'running',
-  building: 0,
+  level: 0,
 };
 
 /** Local play mode only: ?chaser=bats picks the chaser. */
@@ -91,11 +90,6 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
       aria-label={`Score ${banked.toFixed(1)} metres`}
     >
       <div className="absolute inset-0 rounded-full bg-black/25" />
-      {/* What surviving would add on top. */}
-      <div
-        className="absolute inset-x-0 rounded-full border-2 border-dashed border-amber-200/80"
-        style={{ bottom: pct(banked), height: pct(SIM.survivalBonus) }}
-      />
       <div
         className="absolute inset-x-0 bottom-0 rounded-full bg-amber-300 transition-[height] duration-300"
         style={{ height: pct(banked) }}
@@ -144,6 +138,13 @@ const PopText = ({ pop }: { pop: Pop }) => {
         BURST!
       </div>
     );
+  if (pop.kind === 'speed')
+    return (
+      <div className="pop-rise text-outline text-center font-black leading-none text-red-400">
+        <div className="text-5xl">SPEED UP!</div>
+        <div className="mt-1 text-2xl text-white">LEVEL {pop.level + 1}</div>
+      </div>
+    );
   if (pop.kind === 'miss')
     return (
       <div className="pop-rise text-outline text-3xl font-black text-stone-200">
@@ -166,7 +167,6 @@ export const OutclimbGame = (props: GameProps) => {
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [note, setNote] = useState<string | null>(null);
-  const [buildings, setBuildings] = useState<BuildingInfo[]>([]);
   /** The latest alien sting ("THE SWARM"), keyed so it re-animates. */
   const [sting, setSting] = useState<{ id: number; alien: Chaser } | null>(
     null
@@ -178,7 +178,6 @@ export const OutclimbGame = (props: GameProps) => {
       onPop: setPop,
     })
   );
-  const shownBuildings = buildings.length ? buildings : run.buildings;
   const [runKey, setRunKey] = useState(0);
   const [muted, setMutedState] = useState(isMuted);
   const runRef = useMemo(() => ({ current: run }), [run]);
@@ -233,7 +232,6 @@ export const OutclimbGame = (props: GameProps) => {
     const next = newRun(asOfficial, state.dateKey, {
       onPieces: setPieces,
       onPop: setPop,
-      onBuildings: setBuildings,
       onSting: (alien) => setSting({ id: Math.random(), alien }),
       onHud: (h) => {
         setHud(h);
@@ -245,7 +243,6 @@ export const OutclimbGame = (props: GameProps) => {
     });
     made = next;
     setRun(next);
-    setBuildings(next.buildings);
     setPieces([]);
     setPop(null);
     setHud(EMPTY_HUD);
@@ -294,12 +291,10 @@ export const OutclimbGame = (props: GameProps) => {
       if (hurry.current)
         hurry.current.style.display =
           !run.tower.finished && run.danger > FEEL.hurryAt ? '' : 'none';
-      // Between buildings (and before the alien's sting) there's no chase.
-      const calm = run.tower.inTransition || !run.alienShown;
       const behind = run.pip.y - run.chaserY;
       if (below.current)
         below.current.style.display =
-          !run.tower.finished && !calm && behind > 6 ? '' : 'none';
+          !run.tower.finished && behind > 6 ? '' : 'none';
       if (belowText.current)
         belowText.current.textContent = `${behind.toFixed(1)}m`;
       const el = gapText.current;
@@ -308,9 +303,7 @@ export const OutclimbGame = (props: GameProps) => {
         el.textContent =
           run.tower.outcome === 'caught'
             ? 'caught!'
-            : calm
-              ? 'on the rooftops…'
-              : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
+            : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
         el.style.color = gap < FEEL.pipPanicGap ? '#ff6b5b' : '';
       }
       raf = requestAnimationFrame(tick);
@@ -349,7 +342,7 @@ export const OutclimbGame = (props: GameProps) => {
           pieces={pieces}
           nextIndex={hud.dropped}
           chaser={chaser}
-          buildings={shownBuildings}
+          building={run.building}
           runKey={runKey}
           paused={!playing}
           insetTop={insets.top}
@@ -438,7 +431,7 @@ export const OutclimbGame = (props: GameProps) => {
       {playing && ended && official && (
         <div className="pointer-events-none absolute inset-x-0 top-[30%] text-center">
           <p className="text-outline text-3xl font-black text-white">
-            {hud.outcome === 'caught' ? 'Caught!' : 'Pip escaped!'}
+            Caught at {hud.height.toFixed(1)}m!
           </p>
           <p className="text-outline-sm text-sm font-bold text-white">
             Sending your run…
@@ -450,17 +443,15 @@ export const OutclimbGame = (props: GameProps) => {
         <div className="pointer-events-none absolute inset-x-0 top-[24%] flex justify-center px-6">
           <div className="card sheet-in w-full max-w-xs p-4 text-center">
             <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
-              {hud.outcome === 'caught'
-                ? `The ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''} got Pip`
-                : 'Pip escaped!'}
+              The {info.name.toLowerCase()}
+              {chaser === 'swarm' ? 's' : ''} got Pip at level {hud.level + 1}
             </p>
             <p className="text-4xl font-black text-stone-800">
               {hud.score.toFixed(1)}m
             </p>
             <p className="text-sm text-stone-600">
-              {hud.outcome === 'caught'
-                ? `Pip climbed ${hud.height.toFixed(1)}m`
-                : `${hud.height.toFixed(1)}m + ${(hud.score - hud.height).toFixed(1)}m bonus`}
+              {hud.height.toFixed(1)}m climbed +{' '}
+              {(hud.score - hud.height).toFixed(1)}m combo bonus
             </p>
             {stars.length === 3 && (
               <p className="text-lg">
@@ -486,18 +477,12 @@ export const OutclimbGame = (props: GameProps) => {
         className="pointer-events-none absolute inset-x-0 bottom-0 p-4 pb-6 text-center"
       >
         {!playing ? null : hud.dropped === 0 && !ended ? (
-          <>
-            <p className="text-outline-sm text-sm font-bold text-white">
-              {run.config.story}
-            </p>
-            <p className="text-outline-sm breathe mt-1 text-2xl font-black text-white">
-              Tap anywhere to drop
-            </p>
-          </>
+          <p className="text-outline-sm breathe text-2xl font-black text-white">
+            Tap to drop
+          </p>
         ) : (
-          <p className="text-outline-sm text-sm font-bold text-white/90">
-            Building {hud.building + 1}/{run.config.buildings.length} ·{' '}
-            {hud.dropped} dropped
+          <p className="text-outline-sm text-sm font-black text-white/90">
+            SPEED LV {hud.level + 1} · {hud.dropped} blocks
           </p>
         )}
       </div>
@@ -580,10 +565,8 @@ export const OutclimbGame = (props: GameProps) => {
           >
             {state.attempt && (
               <p className="text-sm text-stone-600">
-                {state.attempt.result.outcome === 'survived'
-                  ? 'Pip escaped'
-                  : 'Caught'}{' '}
-                · score {state.attempt.result.score.toFixed(1)}m · best combo x
+                Pip climbed {state.attempt.result.height.toFixed(1)}m · score{' '}
+                {state.attempt.result.score.toFixed(1)}m · best combo x
                 {state.attempt.result.bestCombo}
               </p>
             )}

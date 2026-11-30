@@ -14,7 +14,7 @@ export const GAME_TAGLINES: Record<GameId, string> = {
   outclimb: 'Aliens are climbing after Pip. Work the crane. Build the way up.',
 };
 
-/** "Outclimb · Day 9 · 🦇 Swarm → 🗿 Brute → 👁️ Stalker" */
+/** "Outclimb · Day 9 · 🦇 Swarm" */
 export const postTitle = (game: GameId, dateKey: string): string =>
   `${GAME_NAMES[game]} · Day ${dayNumber(dateKey)} · ${alienLine(dailyConfig(dateKey))}`;
 

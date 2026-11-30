@@ -1,11 +1,11 @@
 import { addDays, dayNumber } from '../day.ts';
 import { hashString, makeRng, rngInt } from '../rng.ts';
 import { CHASERS, type Chaser } from './chasers.ts';
-import { pieceCount, type Building, type SimConfig } from './sim.ts';
+import type { SimConfig } from './sim.ts';
 import { SIM } from './tuning.ts';
 
-// Each UTC day is a chapter of the invasion: three buildings, an alien on
-// each (escalating: the third is the hardest), harder later in the week.
+// Each UTC day is a chapter of the invasion: one alien, harder later in the
+// week. The run itself is endless and only gets faster (see sim.ts).
 
 export { CHASERS, type Chaser };
 
@@ -43,26 +43,22 @@ export const ALIEN_INFO: Record<
 export const CHASER_INFO = ALIEN_INFO;
 
 const STORIES = [
-  'Day of the invasion. The ships are over downtown and Pip is still up there.',
-  'They’re in the business district now. Get Pip over the rooftops.',
-  'The harbour fell at dawn. Pip’s heading inland, one roof at a time.',
+  'Day of the invasion. Pip is still up there. Keep the blocks coming.',
+  'They’re in the business district now. Build Pip a way up. Fast.',
+  'The harbour fell at dawn. Pip climbs, and it climbs faster.',
   'Power’s out across the city. Your crane still runs. Pip still climbs.',
   'They hunt by sound. Keep the crane moving.',
-  'Another night, another skyline. Pip waves from the roof. Go.',
-  'The tallest towers are the safest. That’s the plan, anyway.',
-  'Three buildings to the evacuation point. They’ve seen Pip.',
+  'Another night, another tower. It never stops. Neither can you.',
+  'The higher Pip goes, the angrier it gets. Go higher.',
+  'No roof, no rescue. Just up. How far can you take Pip?',
 ];
 
-export type DayBuilding = Building & {
+export type DayConfig = SimConfig & {
   chaser: Chaser;
-  /** Which building style to draw. */
-  look: number;
-};
-
-export type DayConfig = Omit<SimConfig, 'buildings'> & {
   chapter: number;
   story: string;
-  buildings: DayBuilding[];
+  /** Which building style to draw. */
+  look: number;
 };
 
 /** UTC weekday, 0 = Sunday. */
@@ -74,74 +70,40 @@ export const daySpeed = (dateKey: string): number =>
   SIM.weekSpeed[weekday(dateKey)]!;
 
 /**
- * Who can chase on each building, by weekday (Sunday first). Later buildings
- * get tougher aliens; the Stalker only shows up at the weekend.
+ * Who can chase, by weekday (Sunday first). Gentler aliens early in the
+ * week; the Stalker only shows up at the weekend.
  */
-const POOLS: readonly (readonly (readonly Chaser[])[])[] = [
-  [['brute', 'swarm'], ['swarm', 'stalker'], ['stalker']],
-  [['gloop'], ['gloop', 'brute'], ['brute', 'swarm']],
-  [['gloop'], ['gloop', 'brute'], ['brute', 'swarm']],
-  [
-    ['gloop', 'brute'],
-    ['brute', 'swarm'],
-    ['swarm', 'brute'],
-  ],
-  [
-    ['gloop', 'brute'],
-    ['brute', 'swarm'],
-    ['swarm', 'brute'],
-  ],
-  [
-    ['gloop', 'brute'],
-    ['brute', 'swarm'],
-    ['swarm', 'brute'],
-  ],
-  [
-    ['gloop', 'swarm'],
-    ['swarm', 'brute'],
-    ['stalker', 'swarm'],
-  ],
+const POOLS: readonly (readonly Chaser[])[] = [
+  ['stalker', 'swarm'],
+  ['gloop'],
+  ['gloop', 'brute'],
+  ['gloop', 'brute', 'swarm'],
+  ['brute', 'swarm'],
+  ['brute', 'swarm'],
+  ['swarm', 'stalker'],
 ];
 
 const BUILDING_LOOKS = 4;
-
-const makeBuildings = (
-  seed: number,
-  day: number,
-  speed: number
-): DayBuilding[] => {
-  const rng = makeRng(seed ^ 0xb1d6);
-  const out: DayBuilding[] = [];
-  SIM.buildingSizes.forEach((size, i) => {
-    const pool = POOLS[day]![Math.min(i, 2)]!;
-    let chaser = pool[rngInt(rng, 0, pool.length - 1)]!;
-    // Not the same alien twice in a row, if the pool allows.
-    const prev = out[i - 1]?.chaser;
-    if (chaser === prev && pool.length > 1)
-      chaser = pool[(pool.indexOf(chaser) + 1) % pool.length]!;
-    out.push({
-      size,
-      chaser,
-      speed: speed * (1 + SIM.buildingEscalation * i),
-      look: rngInt(rng, 0, BUILDING_LOOKS - 1),
-    });
-  });
-  return out;
-};
 
 const build = (
   seed: number,
   day: number,
   speed: number,
   chapter: number
-): DayConfig => ({
-  seed,
-  swingAmp: SIM.swingAmp,
-  swingPeriodMs: SIM.swingPeriodMs,
-  buildings: makeBuildings(seed, day, speed),
-  chapter,
-  story: STORIES[rngInt(makeRng(seed ^ 0x5eed), 0, STORIES.length - 1)]!,
-});
+): DayConfig => {
+  const rng = makeRng(seed ^ 0xb1d6);
+  const pool = POOLS[day]!;
+  return {
+    seed,
+    swingAmp: SIM.swingAmp,
+    swingPeriodMs: SIM.swingPeriodMs,
+    chaser: pool[rngInt(rng, 0, pool.length - 1)]!,
+    speed,
+    look: rngInt(rng, 0, BUILDING_LOOKS - 1),
+    chapter,
+    story: STORIES[rngInt(makeRng(seed ^ 0x5eed), 0, STORIES.length - 1)]!,
+  };
+};
 
 /** Today's chapter. */
 export const dailyConfig = (dateKey: string): DayConfig =>
@@ -152,23 +114,15 @@ export const dailyConfig = (dateKey: string): DayConfig =>
     dayNumber(dateKey)
   );
 
-/**
- * Practice: a random seed on a midweek day. `alien` (local testing) puts the
- * same alien on every building.
- */
+/** Practice: a random seed on a midweek day. `alien` (local testing) picks it. */
 export const practiceConfig = (seed: number, alien?: Chaser): DayConfig => {
   const c = build(seed, 3, SIM.practiceSpeed, 0);
-  if (alien) for (const b of c.buildings) b.chaser = alien;
-  return c;
+  return alien ? { ...c, chaser: alien } : c;
 };
 
-/** "🦇 Swarm → 🗿 Brute → 👁️ Stalker" */
+/** "🦇 Swarm" */
 export const alienLine = (c: DayConfig): string =>
-  c.buildings
-    .map((b) => `${ALIEN_INFO[b.chaser].emoji} ${ALIEN_INFO[b.chaser].name}`)
-    .join(' → ');
-
-export const totalPieces = (c: DayConfig): number => pieceCount(c) ?? 0;
+  `${ALIEN_INFO[c.chaser].emoji} ${ALIEN_INFO[c.chaser].name}`;
 
 /** Yesterday, for "go to today" links and teasers. */
 export const yesterday = (dateKey: string): string => addDays(dateKey, -1);

@@ -1,5 +1,5 @@
 import { makeRng } from '../rng.ts';
-import { Tower, pieceCount, type SimConfig, type SimResult } from './sim.ts';
+import { Tower, type SimConfig, type SimResult } from './sim.ts';
 import { SIM } from './tuning.ts';
 
 // Bot players, for balance tests and the day's star targets. A bot taps
@@ -7,8 +7,8 @@ import { SIM } from './tuning.ts';
 // to line up for a PERFECT, otherwise it drops a little off-centre (mostly
 // against the lean, like a person would).
 
-/** Most pieces a run can have (endless practice is capped for bots). */
-const BOT_MAX_PIECES = 60;
+/** Bots stop here if the alien somehow never catches them. */
+const BOT_MAX_PIECES = 400;
 
 export const playBot = (
   config: SimConfig,
@@ -18,9 +18,8 @@ export const playBot = (
 ): SimResult => {
   const rng = makeRng(seed);
   const tower = new Tower(config);
-  const limit = pieceCount(config) ?? BOT_MAX_PIECES;
   let prev = SIM.botFirstDropMs - cadenceMs;
-  while (!tower.finished && tower.dropped < limit) {
+  while (!tower.finished && tower.dropped < BOT_MAX_PIECES) {
     const desired = Math.max(tower.nextDropAt, prev + cadenceMs);
     const top = tower.stack[tower.stack.length - 1];
     const perfect = rng() < accuracy;

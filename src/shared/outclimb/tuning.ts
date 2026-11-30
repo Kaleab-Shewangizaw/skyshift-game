@@ -13,7 +13,7 @@ export const SIM = {
   /** The swing gets this much faster per piece dropped (0.02 = 2%). */
   swingSpeedupPerPiece: 0.02,
   /** It never gets faster than this, ms per full swing. */
-  minSwingPeriodMs: 1300,
+  minSwingPeriodMs: 1150,
 
   // --- Drops ---
   /** Shortest time between two drops (the next piece has to arrive), ms. */
@@ -27,13 +27,21 @@ export const SIM = {
   baseW: 3.2,
 
   // --- Score ---
-  /** Bonus metres per PERFECT, multiplied by the combo count (paid if Pip survives). */
+  /** Bonus metres per PERFECT, multiplied by the combo count. */
   comboBonusM: 0.1,
   /** The combo multiplier stops growing here. */
   comboBonusCap: 10,
 
-  /** Pieces in an official run. */
-  officialPieces: 25,
+  /** Most drops a run can have (a sanity cap for submitted runs). */
+  maxPieces: 2000,
+
+  // --- The rush: it only gets faster ---
+  /** Every this many blocks dropped, the alien speeds up a level... */
+  rushLevelBlocks: 5,
+  /** ...by this much per level (0.15 = +15% of its base speed)... */
+  rushPerLevel: 0.35,
+  /** ...up to this many levels. */
+  rushMaxLevel: 40,
 
   // --- The chaser (a different one each day) ---
   /** Where it starts, metres (the top of Pip's rock is 0). */
@@ -43,7 +51,7 @@ export const SIM = {
   /** ...it speeds up by this much per metre beyond that... */
   chaserCatchUp: 0.05,
   /** ...up to this multiplier at most. */
-  chaserCatchUpMax: 1.3,
+  chaserCatchUpMax: 1.8,
   /**
    * Chaser speed by UTC weekday, Sunday first: Mon/Tue easy, Wed–Fri medium,
    * Sat hard, Sun hardest. Multiplies every chaser's climb rate.
@@ -51,14 +59,6 @@ export const SIM = {
   weekSpeed: [1.8, 1.0, 1.0, 1.3, 1.3, 1.3, 1.6],
   /** Speed for practice runs. */
   practiceSpeed: 1.3,
-
-  // --- Buildings ---
-  /** Blocks per building in an official run (a run is these buildings). */
-  buildingSizes: [8, 8, 9],
-  /** Rooftop transition between buildings: no drops, the alien paused, ms. */
-  transitionMs: 3000,
-  /** Each later building's alien climbs this much faster (0.1 = +10%). */
-  buildingEscalation: 0.1,
 
   // --- PERFECT fights back ---
   /** A PERFECT stuns the alien for this long, ms. */
@@ -89,7 +89,7 @@ export const SIM = {
   },
   // --- Bot players (balance tests and star targets) ---
   /** Seconds between a bot's taps, ms. */
-  botCadenceMs: 2500,
+  botCadenceMs: 1600,
   /** When a bot's first tap comes, ms. */
   botFirstDropMs: 1500,
   /** How far off-centre a bot's non-PERFECT drops land, metres. */
@@ -97,9 +97,6 @@ export const SIM = {
   botMissMax: 0.55,
   /** How often a bot's off-centre drop leans against the tower's lean, 0..1. */
   botLeanFix: 0.7,
-
-  /** Extra metres for surviving all the pieces (combo bonus counts too). */
-  survivalBonus: 5,
 } as const;
 
 export const FEEL = {
@@ -135,16 +132,9 @@ export const FEEL = {
   /** Camera push-in at full danger (0.1 = 10% closer). */
   dangerZoom: 0.1,
 
-  // --- Buildings and the rooftop cinematic ---
-  /** Distance between neighbouring buildings' centres, metres. */
-  buildingGap: 9,
-  /** Width of a building's body (its roof is SIM.baseW), metres. */
+  // --- The building ---
+  /** Width of the building's body (its roof is SIM.baseW), metres. */
   buildingWidth: 4.6,
-  /** Pip's sprint to the roof edge, then the leap to the next roof, ms. */
-  roofRunMs: 550,
-  roofLeapMs: 850,
-  /** The new alien's "THE SWARM" sting, after Pip lands, ms. */
-  stingDelayMs: 250,
 
   // --- PERFECT: bolt and grapple ---
   /** A bolt's flight from Pip to the alien, ms. */

@@ -6,22 +6,20 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { LOOKS } from './looks';
 import type { Run } from './run';
 
-// The alien on the current building, climbing its left face after Pip. Four
+// The alien, climbing the left face of the building and tower after Pip. Four
 // original aliens, each a handful of low-poly shapes with its own silhouette
 // and colour, animated from the run every frame.
 
-/** x of the current building's left face at height y. */
+/** x of the left face (building, then the tower on it) at height y. */
 const leftFaceAt = (run: Run, y: number): number => {
-  const bx = run.buildingX;
-  const roof = run.buildings[run.buildings.length - 1]?.roof ?? 0;
-  if (y < roof) return bx - FEEL.buildingWidth / 2;
+  if (y < run.building.roof) return -FEEL.buildingWidth / 2;
   let best: { x: number; w: number; y: number } | null = null;
   for (const p of run.pieces) {
-    if (p.state !== 'placed' || p.building !== run.tower.building) continue;
+    if (p.state !== 'placed') continue;
     if (y >= p.y && y < p.y + p.h) return p.x - p.w / 2 + run.swayAt(y);
     if (!best || p.y > best.y) best = p;
   }
-  return best ? best.x - best.w / 2 : bx - SIM.baseW / 2;
+  return best ? best.x - best.w / 2 : -SIM.baseW / 2;
 };
 
 const Glow = ({ color, r }: { color: string; r: number }) => (
@@ -220,7 +218,6 @@ export const ChaserView = ({
     const r = root.current;
     const b = body.current;
     if (!r || !b) return;
-    r.visible = run.alienShown;
     const now = clock.elapsedTime;
     const y = run.chaserY;
     const speed = dt > 0 ? (y - lastY.current) / dt : 0;
@@ -265,7 +262,7 @@ export const ChaserView = ({
     b.position.y = -hit * 0.3;
     if (flash.current) flash.current.visible = lunge > 0.05 || hit > 0;
     if (stars.current) {
-      stars.current.visible = stunned && run.alienShown;
+      stars.current.visible = stunned;
       stars.current.rotation.y = now * 6;
     }
   });

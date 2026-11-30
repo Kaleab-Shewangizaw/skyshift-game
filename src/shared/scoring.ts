@@ -9,8 +9,8 @@ export type Scored =
 /**
  * Recompute a result from the raw drop times. Used by the server for every
  * official run, and by the local play mode. Never trusts a client score.
- * A run with fewer drops than pieces just means the flood caught Pip; the
- * sim works out when.
+ * Runs are endless: once the taps stop, the sim works out when the alien
+ * caught Pip.
  */
 export const scoreInput = async (
   dateKey: string,

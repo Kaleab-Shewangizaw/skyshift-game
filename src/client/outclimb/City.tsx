@@ -5,13 +5,13 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { BUILDING_LOOKS, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';
 
-// The city: the buildings Pip climbs (body, windows, roof), the street, a
+// The city: the building Pip's tower stands on (body, windows, roof), the street, a
 // distant skyline and the invaders' ships.
 
 const DEPTH = 1.4;
 const GROUND = -12;
 
-/** One building Pip has reached: from the street up to its roof. */
+/** The building under the tower: from the street up to its roof. */
 export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
   const look = BUILDING_LOOKS[b.look % BUILDING_LOOKS.length]!;
   const height = b.roof - GROUND;
@@ -63,12 +63,11 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
     const run = runRef.current;
     const t = clock.elapsedTime;
     // The skyline drifts with the camera, slower: it's far away.
-    if (far.current)
-      far.current.position.set(run.craneX * 0.6, run.camY * 0.5 - 8, 0);
+    if (far.current) far.current.position.set(0, run.camY * 0.5 - 8, 0);
     ships.current.forEach((g, i) => {
       if (!g) return;
       g.position.set(
-        run.craneX * 0.7 + (i - 1) * 9 + Math.sin(t * 0.3 + i) * 2,
+        (i - 1) * 9 + Math.sin(t * 0.3 + i) * 2,
         run.camY + 6 + i * 1.5 + Math.sin(t * 0.8 + i * 2) * 0.4,
         -22 - i * 4
       );
@@ -139,7 +138,7 @@ export const Bolts = ({ runRef }: { runRef: { current: Run } }) => {
         return;
       }
       const k = Math.min(1, ((run.time - b.at) * 1000) / FEEL.boltMs);
-      const toX = run.buildingX - FEEL.buildingWidth / 2 - 0.3;
+      const toX = -FEEL.buildingWidth / 2 - 0.3;
       const toY = run.chaserY + 0.6;
       m.visible = true;
       m.position.set(

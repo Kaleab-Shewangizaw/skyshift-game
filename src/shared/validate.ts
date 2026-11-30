@@ -17,7 +17,7 @@ const MAX_RUN_MS = 30 * 60 * 1000;
 export const parseGameInput = (v: unknown): GameInput | null => {
   if (!isRecord(v) || v.game !== 'outclimb' || !Array.isArray(v.dropTimes))
     return null;
-  if (v.dropTimes.length > SIM.officialPieces) return null;
+  if (v.dropTimes.length > SIM.maxPieces) return null;
   const dropTimes: number[] = [];
   let prev = -1;
   for (const t of v.dropTimes) {

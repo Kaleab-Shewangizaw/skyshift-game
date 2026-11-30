@@ -5,7 +5,7 @@ A daily one-tap game for Reddit, built for the Game of the Day hackathon.
 Aliens are invading the city. You're the crane operator; Pip is a small
 climber stuck on the rooftops, and one of them has seen Pip. Swing each block
 in on the crane and tap to drop it. Build Pip a way up before the aliens
-catch up.
+catch up. It never ends: the higher Pip gets, the faster it climbs.
 
 ## How to play
 
@@ -16,19 +16,19 @@ catch up.
 - **Off-centre** blocks land where they fall and make the tower lean. Too
   much lean and the top topples off.
 - **Every block you lose** (a miss or a topple) lets the alien jump closer.
-- A run is **three buildings** (8 + 8 + 9 blocks). Top one and Pip sprints
-  across the roof and leaps to the next, where a new alien takes over.
-- **Caught** ends the run at Pip's height. **Escaping** all three buildings
-  adds the combo bonus and an escape bonus.
+- **The rush.** The run is endless. Every 5 blocks the alien speeds up a
+  level (**SPEED UP!**), and it never slows down again. Sooner or later it
+  catches Pip; the question is how high you got.
+- **Score** = Pip's height + the combo bonus.
 
 ## The daily run
 
-- Every UTC day has a chapter: three aliens, harder later in the day's run
-  and later in the week (Mon/Tue easy → Sun hardest):
+- Every UTC day has a chapter: one alien, harder later in the week
+  (Mon/Tue easy → Sun hardest):
   🟢 **Gloop** (steady), 🗿 **Brute** (waits, then leaps),
   🦇 **Swarm** (fast and twitchy), 👁️ **Stalker** (pounces if you hesitate;
   weekends only).
-- Posts are titled like `Outclimb · Day 9 · 🦇 Swarm → 🗿 Brute → 👁️ Stalker`
+- Posts are titled like `Outclimb · Day 9 · 🦇 Swarm`
   and created by a 00:05 UTC cron job (or the mod menu, never twice a day).
 - **One official run per user per day**, plus unlimited **practice** runs
   (random seed, never on the leaderboard).

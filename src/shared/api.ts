@@ -16,11 +16,11 @@ export type GameInput = OutclimbInput;
 export type OutclimbResult = {
   game: 'outclimb';
   dropTimes: number[];
-  /** Survived all the pieces, or caught by the flood. */
+  /** Always 'caught' now (the run is endless); 'survived' is from old runs. */
   outcome: 'survived' | 'caught';
   /** Pip's final height, metres. */
   height: number;
-  /** Height, plus combo and survival bonuses if Pip survived, metres. */
+  /** Height plus the combo bonus, metres. */
   score: number;
   bestCombo: number;
   /** Pieces still on the tower at the end. */

@@ -37,8 +37,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (!r || !b) return;
     const now = clock.elapsedTime;
     const t = run.time - p.since;
-    const onTop =
-      p.state === 'idle' || p.state === 'cheer' || p.state === 'escaped';
+    const onTop = p.state === 'idle' || p.state === 'cheer';
 
     // Where Pip is. On the ledge Pip hangs on the front face of the block.
     const sway = onTop ? run.swayAt(p.y) : 0;
@@ -56,19 +55,9 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (p.state === 'hop') sy += 0.12;
     if (p.state === 'cheer')
       lift = Math.sin(Math.min(1, t / 0.55) * Math.PI) * 0.35;
-    if (p.state === 'escaped') lift = Math.abs(Math.sin(now * 5)) * 0.3;
     if (p.state === 'fall') tilt = Math.sin(now * 18) * 0.35;
     if (p.state === 'ledge') tilt = Math.sin(now * 3) * 0.06;
     if (p.state === 'caught') tilt = Math.sin(now * 4) * 0.2;
-    // Sprinting across the roof: lean in, bob with each stride.
-    if (p.state === 'run') {
-      tilt = -p.face * 0.35;
-      lift = Math.abs(Math.sin(now * 22)) * 0.08;
-    }
-    if (p.state === 'leap') {
-      tilt = -p.face * 0.6;
-      sy += 0.1;
-    }
     if (p.state === 'grapple') sy += 0.2;
     b.position.y = lift;
     b.rotation.z = tilt;
@@ -78,7 +67,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     let up = 0.25;
     let wave = 0;
     if (p.state === 'ledge') up = 2.7;
-    else if (p.state === 'cheer' || p.state === 'escaped') {
+    else if (p.state === 'cheer') {
       up = 2.5;
       wave = Math.sin(now * 16) * 0.35;
     } else if (p.state === 'fall' || p.state === 'caught') {
@@ -88,20 +77,13 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       up = 1.3;
       wave = Math.sin(now * 24) * 0.45;
     } else if (p.state === 'hop') up = 1.6;
-    else if (p.state === 'run') {
-      up = 0.9;
-      wave = Math.sin(now * 22) * 0.9;
-    } else if (p.state === 'leap' || p.state === 'grapple') up = 2.8;
+    else if (p.state === 'grapple') up = 2.8;
     if (armL.current) armL.current.rotation.z = -up - wave;
     if (armR.current) armR.current.rotation.z = up - wave;
 
     // Face. Blink every few seconds; wide eyes in a panic; happy squint on a cheer.
     const blinking = now % 3.7 < 0.12;
-    const happy =
-      p.state === 'cheer' ||
-      p.state === 'escaped' ||
-      p.state === 'leap' ||
-      p.state === 'grapple';
+    const happy = p.state === 'cheer' || p.state === 'grapple';
     const scared = p.panic || p.state === 'fall' || p.state === 'caught';
     if (eyes.current)
       eyes.current.scale.set(
