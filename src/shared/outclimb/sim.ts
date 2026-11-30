@@ -108,6 +108,9 @@ export type DropEvent = {
   gain: number;
   /** How far a PERFECT knocked the chaser down, metres (0 otherwise). */
   knock: number;
+  /** How far it actually ended up further from Pip because of the knock,
+   *  metres: less than `knock` when the leash already held it back. */
+  pushBack: number;
   /** This PERFECT set off a grapple burst. */
   grapple: boolean;
   /** The rush level after this drop. */
@@ -394,6 +397,7 @@ export class Tower {
         ? perfectKnock(this.combo) + (grapple ? SIM.grappleBurstM : 0)
         : 0;
     let gain = 0;
+    let pushBack = 0;
     let bumpCaught = false;
     if (kind !== null) {
       if (t > this.chaserT)
@@ -410,11 +414,11 @@ export class Tower {
           this.chaserBase += gain;
         }
       }
-      this.chaserBase -= knock;
-      this.chaserBase = Math.max(
-        this.chaserBase,
-        this.height - SIM.leashGap - wob
-      );
+      const beforeKnock = this.chaserBase;
+      const leash = this.height - SIM.leashGap - wob;
+      this.chaserBase = Math.max(this.chaserBase - knock, leash);
+      // Measured against where the leash alone would have put it.
+      pushBack = Math.max(0, Math.max(beforeKnock, leash) - this.chaserBase);
     }
     this.chaserT = Math.max(
       this.chaserT,
@@ -457,6 +461,7 @@ export class Tower {
       bump,
       gain,
       knock,
+      pushBack,
       grapple,
       level,
       levelUp: level > rushLevel(index),

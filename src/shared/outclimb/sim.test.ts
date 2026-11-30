@@ -272,6 +272,15 @@ void test('clean blocks get Pip out of reach again', () => {
   assert.equal(e.outcome, 'running');
 });
 
+void test('at the end of its leash, a PERFECT pushes it back no further', () => {
+  const tower = gloop();
+  // The alien starts at the leash; a PERFECT can't push it past it.
+  const e = dropAt(tower, 0);
+  assert.equal(e.result, 'perfect');
+  assert.ok(e.knock > 0);
+  assert.equal(e.pushBack, 0);
+});
+
 void test('it is never further below Pip than the leash', () => {
   const tower = gloop();
   for (let i = 0; i < 15; i++) {
@@ -295,6 +304,10 @@ void test('a PERFECT stuns the alien and knocks it back down', () => {
     tower.height - SIM.leashGap
   );
   assert.ok(Math.abs(tower.chaserY(t) - expected) < 1e-9);
+  // The push-back is what the knock really did.
+  const unknocked = Math.max(before, tower.height - SIM.leashGap);
+  assert.ok(Math.abs((e?.pushBack ?? 0) - (unknocked - expected)) < 1e-9);
+
   // Stunned: not climbing for the stun time, then climbing again.
   assert.equal(tower.chaserY(t + SIM.perfectStunMs - 1), tower.chaserY(t));
   assert.ok(tower.chaserY(t + SIM.perfectStunMs + 500) > tower.chaserY(t));

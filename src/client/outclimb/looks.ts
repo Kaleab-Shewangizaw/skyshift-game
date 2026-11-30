@@ -26,4 +26,4 @@ export const BUILDING_LOOKS = [
   { wall: '#ffeccc', window: '#fff3c4' },
 ] as const;
 
-export const STREET = '#5d6470';
+export const STREET = '#3a3270';

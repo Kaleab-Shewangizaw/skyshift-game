@@ -9,7 +9,9 @@ import {
   type Group,
   type InstancedMesh,
   Mesh,
-  MeshStandardMaterial,
+  MeshBasicMaterial,
+  Shape,
+  ShapeGeometry,
   Object3D,
   type PointsMaterial,
 } from 'three';
@@ -37,7 +39,9 @@ const tmpB = new Color();
 /** Horizon and zenith colours at this altitude. */
 const skyAt = (y: number, dawn: string, out: [Color, Color]) => {
   const stages = STAGES.map(([h, a, b], i): [number, string, string] =>
-    i === 0 ? [h, dawn, mixHex(dawn, '#7f9fe0', 0.55)] : [h, a, b]
+    i === 0
+      ? [h, mixHex('#ff8f7a', dawn, 0.15), mixHex('#7a6ee0', dawn, 0.1)]
+      : [h, a, b]
   );
   let i = 0;
   while (i < stages.length - 2 && y > stages[i + 1]![0]) i++;
@@ -67,6 +71,7 @@ const SKY_FRAG = /* glsl */ `
     float h = clamp(vDir.y * 1.6 + 0.25, 0.0, 1.0);
     vec3 c = mix(horizon, zenith, pow(h, 0.8));
     gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
   }
 `;
 
@@ -143,6 +148,9 @@ const Dome = ({
 
 type Tower = { x: number; w: number; h: number };
 
+/** What the skyline silhouettes fade to up high. */
+const NIGHT = new Color('#231d4a');
+
 /** The skyline stops following the camera above this height, metres. */
 const SKYLINE_FOLLOW_MAX = 70;
 
@@ -199,7 +207,14 @@ const SkylineLayer = ({
     m.instanceMatrix.needsUpdate = true;
   }, [lit, scale]);
 
+  // One shared wall material, darkened toward night as Pip climbs.
+  const wall = useMemo(
+    () => new MeshBasicMaterial({ color, fog: false }),
+    [color]
+  );
   useFrame(() => {
+    const night = Math.min(1, Math.max(0, (runRef.current.camY - 40) / 110));
+    wall.color.set(color).lerp(NIGHT, night * 0.85);
     // Sinks away slower than the tower (it's far off), until Pip is well
     // above the rooftops; then it's left behind for good.
     const g = group.current;
@@ -211,18 +226,45 @@ const SkylineLayer = ({
       {towers.map((t, i) => (
         <mesh key={i} position={[t.x, t.h / 2, 0]}>
           <boxGeometry args={[t.w, t.h, 2]} />
-          <meshStandardMaterial color={color} roughness={0.95} flatShading />
+          <primitive object={wall} attach="material" />
         </mesh>
       ))}
       <instancedMesh ref={windows} args={[undefined, undefined, lit.length]}>
         <planeGeometry args={[1, 1]} />
-        <meshBasicMaterial color={windowColor} />
+        <meshBasicMaterial color={windowColor} fog={false} />
       </instancedMesh>
     </group>
   );
 };
 
 type Cloud = { x: number; y: number; z: number; s: number; drift: number };
+
+/** Bumps along the top of a cloud: [x, y, radius]. */
+const BUMPS: readonly [number, number, number][] = [
+  [-1.45, 0, 0.62],
+  [-0.55, 0.22, 0.95],
+  [0.55, 0.08, 0.82],
+  [1.45, -0.05, 0.6],
+];
+
+/** A flat-bottomed, bumpy-topped cloud, like the key art's. */
+const cloudShape = (() => {
+  const shape = new Shape();
+  const x0 = -2.05;
+  const x1 = 2.05;
+  shape.moveTo(x0, 0);
+  for (let x = x0; x <= x1 + 1e-6; x += 0.05) {
+    let y = 0;
+    for (const [cx, cy, r] of BUMPS) {
+      const d = x - cx;
+      if (Math.abs(d) < r) y = Math.max(y, cy + Math.sqrt(r * r - d * d));
+    }
+    shape.lineTo(x, y);
+  }
+  shape.lineTo(x1, 0);
+  shape.lineTo(x0, 0);
+  return new ShapeGeometry(shape, 4);
+})();
 
 const CLOUD_COUNT = 16;
 /** Clouds live in this band around the camera, metres. */
@@ -248,7 +290,7 @@ const Clouds = ({
         y: 14 + i * (CLOUD_BAND / CLOUD_COUNT) * 1.6 + rng() * 2,
         z: -5 - rng() * 14,
         s: 0.7 + rng() * 1.1,
-        drift: (rng() - 0.5) * 0.5,
+        drift: (rng() - 0.5) * 0.5 || 0.1,
       })),
     [rng]
   );
@@ -274,10 +316,8 @@ const Clouds = ({
       if (!g) return;
       g.position.set(c.x, c.y, c.z);
       for (const m of g.children)
-        if (m instanceof Mesh && m.material instanceof MeshStandardMaterial) {
+        if (m instanceof Mesh && m.material instanceof MeshBasicMaterial)
           m.material.color.copy(lit);
-          m.material.emissive.copy(lit).multiplyScalar(0.3);
-        }
     });
   });
   return (
@@ -290,26 +330,15 @@ const Clouds = ({
           }}
           scale={c.s}
         >
-          {[
-            [0, 0, 1.3],
-            [1.3, -0.2, 1],
-            [-1.3, -0.25, 0.95],
-            [0.6, 0.55, 0.9],
-            [-0.5, 0.45, 0.8],
-          ].map(([x, y, r], k) => (
-            <mesh key={k} position={[x!, y!, 0]} scale={[1, 0.8, 0.7]}>
-              <sphereGeometry args={[r!, 16, 12]} />
-              <meshStandardMaterial
-                color="#ffffff"
-                emissive="#ffffff"
-                emissiveIntensity={1}
-                roughness={1}
-                transparent
-                opacity={0.82}
-                depthWrite={false}
-              />
-            </mesh>
-          ))}
+          <mesh geometry={cloudShape}>
+            <meshBasicMaterial
+              color="#ffffff"
+              transparent
+              opacity={0.55}
+              depthWrite={false}
+              fog={false}
+            />
+          </mesh>
         </group>
       ))}
     </group>
@@ -330,8 +359,8 @@ export const Sky = ({
       runRef={runRef}
       z={-80}
       parallax={0.75}
-      color="#8a86b0"
-      windowColor="#ffe7b0"
+      color="#9a8ad8"
+      windowColor="#c9b8ff"
       seed={3}
       scale={2.2}
     />
@@ -339,8 +368,8 @@ export const Sky = ({
       runRef={runRef}
       z={-45}
       parallax={0.55}
-      color="#6d6a96"
-      windowColor="#ffd98a"
+      color="#6f5fbf"
+      windowColor="#ffcf7a"
       seed={5}
       scale={1.5}
     />
@@ -348,8 +377,8 @@ export const Sky = ({
       runRef={runRef}
       z={-30}
       parallax={0.35}
-      color="#4c4870"
-      windowColor="#f7c46a"
+      color="#45397f"
+      windowColor="#ffd66b"
       seed={8}
       scale={1.1}
     />

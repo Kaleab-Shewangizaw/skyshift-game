@@ -1,14 +1,15 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import { PIP_HANG, type Run } from './run';
+import { toonify } from './toon';
 
 // Pip: a small climber in a knit hat. Low-poly, big readable face. Every
 // animation is computed each frame from the run's Pip state and the clock.
 
-const SKIN = '#ffd6a5';
-const SUIT = '#2a9d8f';
-const HAT = '#e76f51';
+const SKIN = '#ffc9a0';
+const SUIT = '#2ec4b6';
+const HAT = '#ff7a45';
 const DARK = '#2b2118';
 
 /** 0..1 decaying bounce after a landing. */
@@ -29,6 +30,11 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
   const sweat = useRef<Mesh>(null);
   const line = useRef<Mesh>(null);
   const legs = useRef<(Mesh | null)[]>([]);
+  // Cel-shaded and inked, like the key art.
+  useLayoutEffect(() => {
+    const r = root.current;
+    return r ? toonify(r, { ink: 0.018, minInk: 0.07 }) : undefined;
+  }, []);
 
   useFrame(({ clock }) => {
     const run = runRef.current;
@@ -125,7 +131,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
   return (
     <group ref={root}>
       <mesh ref={line} position={[0.17, 4.5, 0]} visible={false}>
-        <cylinderGeometry args={[0.015, 0.015, 8, 4]} />
+        <cylinderGeometry args={[0.015, 0.015, 8, 12]} />
         <meshBasicMaterial color="#e8f7ff" />
       </mesh>
       <group ref={body}>
@@ -140,65 +146,65 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
             castShadow
           >
             <boxGeometry args={[0.1, 0.18, 0.12]} />
-            <meshStandardMaterial color={DARK} flatShading />
+            <meshStandardMaterial color={DARK} />
           </mesh>
         ))}
         {/* Body */}
         <mesh position={[0, 0.32, 0]} scale={[1, 1.05, 0.9]} castShadow>
-          <icosahedronGeometry args={[0.2, 1]} />
-          <meshStandardMaterial color={SUIT} flatShading />
+          <sphereGeometry args={[0.2, 24, 16]} />
+          <meshStandardMaterial color={SUIT} />
         </mesh>
         {/* Arms, pivoting at the shoulders */}
         <group ref={armL} position={[-0.17, 0.42, 0]}>
           <mesh position={[0, -0.11, 0]} castShadow>
-            <cylinderGeometry args={[0.045, 0.04, 0.22, 6]} />
-            <meshStandardMaterial color={SUIT} flatShading />
+            <cylinderGeometry args={[0.045, 0.04, 0.22, 12]} />
+            <meshStandardMaterial color={SUIT} />
           </mesh>
           <mesh position={[0, -0.23, 0]}>
-            <icosahedronGeometry args={[0.05, 0]} />
-            <meshStandardMaterial color={SKIN} flatShading />
+            <sphereGeometry args={[0.05, 24, 16]} />
+            <meshStandardMaterial color={SKIN} />
           </mesh>
         </group>
         <group ref={armR} position={[0.17, 0.42, 0]}>
           <mesh position={[0, -0.11, 0]} castShadow>
-            <cylinderGeometry args={[0.045, 0.04, 0.22, 6]} />
-            <meshStandardMaterial color={SUIT} flatShading />
+            <cylinderGeometry args={[0.045, 0.04, 0.22, 12]} />
+            <meshStandardMaterial color={SUIT} />
           </mesh>
           <mesh position={[0, -0.23, 0]}>
-            <icosahedronGeometry args={[0.05, 0]} />
-            <meshStandardMaterial color={SKIN} flatShading />
+            <sphereGeometry args={[0.05, 24, 16]} />
+            <meshStandardMaterial color={SKIN} />
           </mesh>
         </group>
         {/* Head */}
         <mesh position={[0, 0.63, 0]} castShadow>
-          <icosahedronGeometry args={[0.21, 1]} />
-          <meshStandardMaterial color={SKIN} flatShading />
+          <sphereGeometry args={[0.21, 24, 16]} />
+          <meshStandardMaterial color={SKIN} />
         </mesh>
         {/* Knit hat with a pompom */}
         <mesh position={[0, 0.7, 0]} scale={[1, 0.8, 1]}>
           <sphereGeometry
             args={[0.215, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2]}
           />
-          <meshStandardMaterial color={HAT} flatShading />
+          <meshStandardMaterial color={HAT} />
         </mesh>
         <mesh position={[0, 0.7, 0]}>
-          <cylinderGeometry args={[0.22, 0.22, 0.06, 10]} />
-          <meshStandardMaterial color="#f4a261" flatShading />
+          <cylinderGeometry args={[0.22, 0.22, 0.06, 12]} />
+          <meshStandardMaterial color="#ffa26b" />
         </mesh>
         <mesh position={[0, 0.88, 0]}>
-          <icosahedronGeometry args={[0.06, 0]} />
-          <meshStandardMaterial color="#fff6e8" flatShading />
+          <sphereGeometry args={[0.06, 24, 16]} />
+          <meshStandardMaterial color="#fff1d6" />
         </mesh>
         {/* Eyes */}
         <group ref={eyes} position={[0, 0.64, 0.17]}>
           {[-0.075, 0.075].map((x, i) => (
             <group key={x} position={[x, 0, 0]}>
               <mesh>
-                <sphereGeometry args={[0.055, 10, 8]} />
+                <sphereGeometry args={[0.055, 16, 12]} />
                 <meshStandardMaterial color="#ffffff" />
               </mesh>
               <mesh ref={i === 0 ? pupilL : pupilR} position={[0, 0, 0.04]}>
-                <sphereGeometry args={[0.03, 8, 6]} />
+                <sphereGeometry args={[0.03, 16, 12]} />
                 <meshStandardMaterial color={DARK} />
               </mesh>
             </group>
@@ -228,7 +234,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
         </mesh>
         {/* Sweat drop when panicking */}
         <mesh ref={sweat} position={[0.2, 0.72, 0.12]} visible={false}>
-          <icosahedronGeometry args={[0.035, 0]} />
+          <sphereGeometry args={[0.035, 24, 16]} />
           <meshStandardMaterial color="#9fe3ff" />
         </mesh>
       </group>

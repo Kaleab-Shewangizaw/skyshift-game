@@ -387,12 +387,14 @@ button {
 
 /* ---- In-game HUD: frosted glass over the scene ---- */
 .hud-glass {
-  background: rgb(20 16 40 / 0.42);
-  border: 1.5px solid rgb(255 255 255 / 0.22);
+  background: rgb(45 33 64 / 0.62);
+  border: 2.5px solid #2d2140;
   border-radius: 999px;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.4);
+  box-shadow:
+    0 3px 0 0 #2d2140,
+    inset 0 1.5px 0 rgb(255 255 255 / 0.22);
 }
 .meter-hot {
   border-color: #ff6b6b;

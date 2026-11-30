@@ -313,7 +313,7 @@ export class Run {
     const event = this.tower.drop(this.clockMs);
     if (!event) return false;
     this.heldGain += event.gain;
-    this.heldKnock += event.knock;
+    this.heldKnock += event.pushBack;
     if (event.knock > 0) this.stunUntil = event.stunUntil;
     const fromY = h.y - HANG - event.h;
     const toY = event.y;
@@ -640,7 +640,7 @@ export class Run {
           fromX: this.pip.x,
           fromY: this.pip.y - 0.4,
           at: this.time,
-          knock: e.knock,
+          knock: e.pushBack,
           hit: false,
         });
     }

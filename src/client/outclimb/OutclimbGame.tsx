@@ -349,7 +349,11 @@ export const OutclimbGame = (props: GameProps) => {
         );
       // The chase meter: full when the alien is at the end of its leash,
       // red (and pulsing) once one more bump would get Pip.
-      const gap = Math.max(0, run.pip.y - run.chaserY);
+      // The real gap (the sim's), not the eased drawing of it.
+      const t = run.tower;
+      const gap = t.finished
+        ? 0
+        : Math.max(0, t.height - t.chaserY(run.clockMs));
       const hot = !run.tower.finished && gap < SIM.hotGap;
       if (meterFill.current) {
         meterFill.current.style.width = `${Math.min(1, gap / SIM.leashGap) * 100}%`;

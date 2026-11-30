@@ -3,7 +3,7 @@
 A daily one-tap game for Reddit, built for the Game of the Day hackathon.
 
 Aliens are invading the city. You're the crane operator; Pip is a small
-climber stuck on the rooftops, and one of them has seen Pip. Swing each block
+climber stuck on the rooftops, and one of them has seen Pip. Swing each piece of city junk (crates, cars, fridges, couches…)
 in on the crane and tap to drop it. Build Pip a way up before the aliens
 catch up. It never ends: the higher Pip gets, the faster it climbs.
 

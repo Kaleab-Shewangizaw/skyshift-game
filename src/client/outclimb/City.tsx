@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   RepeatWrapping,
   SRGBColorSpace,
@@ -11,6 +11,7 @@ import facadeUrl from '../assets/tex-building.jpg';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { BUILDING_LOOKS, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';
+import { toonify } from './toon';
 
 // The city: the building Pip's tower stands on (body, windows, roof), the street, a
 // distant skyline and the invaders' ships.
@@ -22,6 +23,11 @@ const GROUND = -12;
 export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
   const look = BUILDING_LOOKS[b.look % BUILDING_LOOKS.length]!;
   const height = b.roof - GROUND;
+  const root = useRef<Group>(null);
+  useLayoutEffect(() => {
+    const r = root.current;
+    return r ? toonify(r, { ink: 0.05 }) : undefined;
+  }, []);
   // The generated facade, tiled about every 2.3 m.
   const facade = useMemo(() => {
     const t = new TextureLoader().load(facadeUrl);
@@ -33,7 +39,7 @@ export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
     return t;
   }, [height]);
   return (
-    <group position={[b.x, 0, 0]}>
+    <group ref={root} position={[b.x, 0, 0]}>
       <mesh position={[0, GROUND + height / 2 - 0.6, -0.3]} receiveShadow>
         <boxGeometry args={[FEEL.buildingWidth, height, DEPTH + 1]} />
         <meshStandardMaterial color={look.wall} map={facade} roughness={0.85} />
@@ -51,6 +57,12 @@ export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
 export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
   const ships = useRef<(Group | null)[]>([]);
   const lights = useRef<(Mesh | null)[]>([]);
+  useLayoutEffect(() => {
+    const undo = ships.current.map((g) =>
+      g ? toonify(g, { ink: 0.06, minInk: 0.3 }) : () => undefined
+    );
+    return () => undo.forEach((u) => u());
+  }, []);
   useFrame(({ clock }) => {
     const run = runRef.current;
     const t = clock.elapsedTime;
@@ -73,7 +85,7 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
     <group>
       <mesh position={[0, GROUND - 0.25, -6]} receiveShadow>
         <boxGeometry args={[400, 0.5, 40]} />
-        <meshStandardMaterial color={STREET} flatShading />
+        <meshBasicMaterial color={STREET} />
       </mesh>
       {[0, 1, 2].map((i) => (
         <group
@@ -84,26 +96,20 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
         >
           <mesh scale={[1, 0.24, 1]}>
             <sphereGeometry args={[2.2, 24, 10]} />
-            <meshStandardMaterial
-              color="#d9deec"
-              metalness={0.15}
-              roughness={0.35}
-            />
+            <meshStandardMaterial color="#d6d0ea" />
           </mesh>
           <mesh position={[0, -0.25, 0]} scale={[1, 0.2, 1]}>
             <sphereGeometry args={[1.3, 16, 8]} />
-            <meshStandardMaterial color="#6b7090" roughness={0.5} />
+            <meshStandardMaterial color="#8f88b0" />
           </mesh>
           <mesh position={[0, 0.38, 0]}>
             <sphereGeometry
               args={[0.85, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
             />
             <meshStandardMaterial
-              color="#9cffd6"
-              emissive="#4dffb0"
-              emissiveIntensity={0.9}
-              transparent
-              opacity={0.85}
+              color="#8af59a"
+              emissive="#4ddf6a"
+              emissiveIntensity={0.4}
             />
           </mesh>
           {Array.from({ length: 8 }, (_, k) => (
@@ -125,9 +131,9 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
           <mesh position={[0, -1.7, 0]}>
             <coneGeometry args={[1.5, 3, 16, 1, true]} />
             <meshBasicMaterial
-              color="#b6ffe0"
+              color="#9dffb0"
               transparent
-              opacity={0.1}
+              opacity={0.16}
               depthWrite={false}
             />
           </mesh>

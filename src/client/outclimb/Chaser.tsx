@@ -1,9 +1,10 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
 import { LOOKS } from './looks';
 import type { Run } from './run';
+import { toonify } from './toon';
 
 // The alien, climbing the right face of the tower right below Pip. Four
 // original aliens, each a handful of low-poly shapes with its own silhouette
@@ -11,7 +12,7 @@ import type { Run } from './run';
 
 const Glow = ({ color, r }: { color: string; r: number }) => (
   <mesh>
-    <sphereGeometry args={[r, 10, 8]} />
+    <sphereGeometry args={[r, 16, 12]} />
     <meshStandardMaterial
       color={color}
       emissive={color}
@@ -24,7 +25,7 @@ const Glow = ({ color, r }: { color: string; r: number }) => (
 const Gloop = ({ body, eye }: { body: string; eye: string }) => (
   <group>
     <mesh position={[0, 0.42, 0]} scale={[1.1, 0.8, 0.85]} castShadow>
-      <icosahedronGeometry args={[0.55, 2]} />
+      <sphereGeometry args={[0.55, 24, 16]} />
       <meshStandardMaterial
         color={body}
         roughness={0.25}
@@ -35,12 +36,12 @@ const Gloop = ({ body, eye }: { body: string; eye: string }) => (
     {[-0.25, 0, 0.25].map((x, i) => (
       <group key={x} position={[x, 0.82 + (i === 1 ? 0.12 : 0), 0.18]}>
         <mesh position={[0, -0.1, 0]}>
-          <cylinderGeometry args={[0.03, 0.04, 0.2, 5]} />
+          <cylinderGeometry args={[0.03, 0.04, 0.2, 12]} />
           <meshStandardMaterial color={body} />
         </mesh>
         <Glow color={eye} r={0.075} />
         <mesh position={[0, 0, 0.06]}>
-          <sphereGeometry args={[0.035, 6, 5]} />
+          <sphereGeometry args={[0.035, 16, 12]} />
           <meshStandardMaterial color="#14210c" />
         </mesh>
       </group>
@@ -48,7 +49,7 @@ const Gloop = ({ body, eye }: { body: string; eye: string }) => (
     {/* Drips */}
     {[-0.35, 0.3].map((x) => (
       <mesh key={x} position={[x, 0.05, 0.25]} scale={[0.6, 1.4, 0.6]}>
-        <icosahedronGeometry args={[0.08, 1]} />
+        <sphereGeometry args={[0.08, 24, 16]} />
         <meshStandardMaterial color={body} roughness={0.2} />
       </mesh>
     ))}
@@ -60,11 +61,11 @@ const Brute = ({ body, eye }: { body: string; eye: string }) => (
   <group>
     <mesh position={[0, 0.5, 0]} rotation={[0, 0, 0.08]} castShadow>
       <boxGeometry args={[0.95, 0.8, 0.65]} />
-      <meshStandardMaterial color={body} flatShading />
+      <meshStandardMaterial color={body} />
     </mesh>
     <mesh position={[0.05, 1.05, 0.04]} rotation={[0, 0.2, -0.06]} castShadow>
       <boxGeometry args={[0.55, 0.42, 0.48]} />
-      <meshStandardMaterial color={body} flatShading />
+      <meshStandardMaterial color={body} />
     </mesh>
     {[-0.22, 0.28].map((x) => (
       <mesh
@@ -72,8 +73,8 @@ const Brute = ({ body, eye }: { body: string; eye: string }) => (
         position={[x, 1.33, 0]}
         rotation={[0, 0, x > 0 ? -0.5 : 0.5]}
       >
-        <coneGeometry args={[0.07, 0.32, 5]} />
-        <meshStandardMaterial color="#e8dcc6" flatShading />
+        <coneGeometry args={[0.07, 0.32, 12]} />
+        <meshStandardMaterial color="#e8dcc6" />
       </mesh>
     ))}
     {[-0.58, 0.58].map((x) => (
@@ -84,7 +85,7 @@ const Brute = ({ body, eye }: { body: string; eye: string }) => (
         castShadow
       >
         <boxGeometry args={[0.3, 0.72, 0.3]} />
-        <meshStandardMaterial color={body} flatShading />
+        <meshStandardMaterial color={body} />
       </mesh>
     ))}
     <group position={[0, 1.08, 0.26]}>
@@ -124,8 +125,8 @@ const Swarm = ({ body, eye }: { body: string; eye: string }) => {
           }}
         >
           <mesh scale={[1, 0.8, 1.3]}>
-            <icosahedronGeometry args={[0.12, 0]} />
-            <meshStandardMaterial color={body} flatShading />
+            <sphereGeometry args={[0.12, 24, 16]} />
+            <meshStandardMaterial color={body} />
           </mesh>
           {[-1, 1].map((side) => (
             <mesh
@@ -150,10 +151,10 @@ const Swarm = ({ body, eye }: { body: string; eye: string }) => {
 const Stalker = ({ body, eye }: { body: string; eye: string }) => (
   <group>
     <mesh position={[0, 0.7, 0]} scale={[0.5, 1.6, 0.4]}>
-      <icosahedronGeometry args={[0.45, 1]} />
+      <sphereGeometry args={[0.45, 24, 16]} />
       <meshStandardMaterial
         color={body}
-        flatShading
+
         transparent
         opacity={0.92}
       />
@@ -164,14 +165,14 @@ const Stalker = ({ body, eye }: { body: string; eye: string }) => (
         position={[x, 1.05, 0.05]}
         rotation={[0, 0, x > 0 ? -0.35 : 0.35]}
       >
-        <cylinderGeometry args={[0.03, 0.05, 0.95, 5]} />
+        <cylinderGeometry args={[0.03, 0.05, 0.95, 12]} />
         <meshStandardMaterial color={body} />
       </mesh>
     ))}
     <group position={[0, 1.25, 0.2]}>
       <Glow color={eye} r={0.13} />
       <mesh position={[0, 0, 0.1]} scale={[0.4, 1, 1]}>
-        <sphereGeometry args={[0.06, 8, 6]} />
+        <sphereGeometry args={[0.06, 16, 12]} />
         <meshStandardMaterial color="#0b0712" />
       </mesh>
     </group>
@@ -199,6 +200,11 @@ export const ChaserView = ({
   const lastY = useRef(0);
   const flash = useRef<Mesh>(null);
   const stars = useRef<Group>(null);
+  // Cel-shaded and inked, like the key art (again for each new alien).
+  useLayoutEffect(() => {
+    const b = body.current;
+    return b ? toonify(b, { ink: 0.03, minInk: 0.08 }) : undefined;
+  }, [kind]);
 
   useFrame(({ clock }, dt) => {
     const run = runRef.current;
@@ -263,7 +269,7 @@ export const ChaserView = ({
       </group>
       {/* A flash when it lunges at Pip or a bolt hits it. */}
       <mesh ref={flash} position={[0, 0.6, -0.1]} visible={false}>
-        <icosahedronGeometry args={[0.85, 1]} />
+        <sphereGeometry args={[0.85, 24, 16]} />
         <meshBasicMaterial color="#fff1a8" transparent opacity={0.3} />
       </mesh>
       {/* Dizzy stars while it's stunned. */}

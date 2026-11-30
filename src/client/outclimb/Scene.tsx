@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   AdditiveBlending,
   type Group,
@@ -8,35 +8,22 @@ import {
   type PerspectiveCamera,
   type Sprite,
 } from 'three';
-import {
-  createBlockTextures,
-  createGlowSpriteTexture,
-  createTrussTexture,
-} from './textures';
+import { createGlowSpriteTexture } from './textures';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
 import { Pip } from './Pip';
 import { Backdrop, Bolts, BuildingBody } from './City';
 import type { BuildingInfo, PieceInfo, Run } from './run';
+import { Junk } from './Junk';
+import { junkKind } from './junkKinds';
 import { Sky } from './Sky';
+import { INK, toonify } from './toon';
 
 const FOV = 40;
-/** Depth of the pieces toward the camera. */
-const DEPTH = 1.4;
 const DUST_POOL = 60;
 const SPARK_POOL = 80;
 const RING_POOL = 10;
-
-const PALETTE = [
-  '#ff9f43',
-  '#ee5a5a',
-  '#4ea8f5',
-  '#4fc27a',
-  '#ffd23f',
-  '#a77be8',
-];
-const pieceColor = (index: number) => PALETTE[index % PALETTE.length]!;
 
 /** Advances the run every frame (in real time; the run handles slow-mo). */
 const Driver = ({
@@ -100,46 +87,6 @@ const CameraRig = ({
   return null;
 };
 
-/** Shared block textures — built once per mount. */
-const useBlockTextures = () => useMemo(() => createBlockTextures(), []);
-
-/**
- * A block (one apartment floor) whose origin is its bottom centre, so
- * squash keeps it grounded: textured walls, cream roof edge, lit windows.
- */
-const Block = ({ w, h, color }: { w: number; h: number; color: string }) => {
-  const { map, emissiveMap } = useBlockTextures();
-  return (
-    <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, DEPTH]} />
-        <meshStandardMaterial
-          color={color}
-          map={map}
-          emissiveMap={emissiveMap}
-          emissive="#ffcf5c"
-          emissiveIntensity={0.4}
-          roughness={0.65}
-        />
-      </mesh>
-      {/* Cream roof ledge — separates stacked floors visually */}
-      <mesh position={[0, h - 0.04, 0]}>
-        <boxGeometry args={[w + 0.07, 0.09, DEPTH + 0.07]} />
-        <meshStandardMaterial color="#fff6e6" roughness={0.55} />
-      </mesh>
-      {/* Navy drop-shadow base so each floor reads as separate */}
-      <mesh position={[0, 0.03, 0]}>
-        <boxGeometry args={[w + 0.02, 0.07, DEPTH + 0.02]} />
-        <meshStandardMaterial color="#2d2140" transparent opacity={0.38} />
-      </mesh>
-    </group>
-  );
-};
-
-/** A see-through lattice, drawn once, for the crane's mast and jib. */
-const useTruss = (repeatX: number) =>
-  useMemo(() => createTrussTexture(repeatX), [repeatX]);
-
 /** One dropped piece: falling, placed (with squash and sway), or toppling. */
 const PieceView = ({
   runRef,
@@ -181,12 +128,84 @@ const PieceView = ({
   });
   return (
     <group ref={g}>
-      <Block w={piece.w} h={piece.h} color={pieceColor(index)} />
+      <Junk kind={junkKind(index)} w={piece.w} h={piece.h} />
     </group>
   );
 };
 
-/** Crane mast, jib, trolley, rope, hook and the hanging piece. */
+/** Length of one mast section, metres. */
+const SEG = 1.1;
+/** Mast sections kept around the camera (the mast is as tall as the tower). */
+const MAST_SECTIONS = 30;
+/** Where the mast stands, and how far below the boom tip the cab sits. */
+const MAST_X = -FEEL.viewWidth / 2 - 0.15;
+const CAB_DROP = 1.7;
+const CRANE = '#ffc23d';
+
+/** A thin round bar from a to b (in the xy plane). */
+const Bar = ({
+  a,
+  b,
+  r = 0.045,
+  color = CRANE,
+}: {
+  a: [number, number];
+  b: [number, number];
+  r?: number;
+  color?: string;
+}) => {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  return (
+    <mesh
+      position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0]}
+      rotation={[0, 0, Math.atan2(dy, dx) - Math.PI / 2]}
+    >
+      <cylinderGeometry args={[r, r, Math.hypot(dx, dy), 8]} />
+      <meshStandardMaterial color={color} />
+    </mesh>
+  );
+};
+
+/** A flat lattice girder along +x: two chords and zig-zag bracing. */
+const Lattice = ({ length, depth }: { length: number; depth: number }) => {
+  const n = Math.max(1, Math.round(length / depth));
+  const step = length / n;
+  return (
+    <group>
+      <Bar a={[0, 0]} b={[length, 0]} r={0.07} />
+      <Bar a={[0, depth]} b={[length, depth]} r={0.07} />
+      {Array.from({ length: n }, (_, i) => (
+        <group key={i}>
+          <Bar a={[i * step, 0]} b={[i * step, depth]} />
+          <Bar
+            a={[i * step, i % 2 ? depth : 0]}
+            b={[(i + 1) * step, i % 2 ? 0 : depth]}
+          />
+        </group>
+      ))}
+      <Bar a={[length, 0]} b={[length, depth]} />
+    </group>
+  );
+};
+
+/** One section of the mast (a vertical lattice), origin at its bottom. */
+const MastSection = () => (
+  <group>
+    <Bar a={[-0.3, 0]} b={[-0.3, SEG]} r={0.08} />
+    <Bar a={[0.3, 0]} b={[0.3, SEG]} r={0.08} />
+    <Bar a={[-0.3, 0]} b={[0.3, 0]} />
+    <Bar a={[-0.3, 0]} b={[0.3, SEG]} />
+  </group>
+);
+
+/** The boom: from the cab up to the tip, where the rope hangs. */
+const BOOM_DX = -MAST_X;
+const BOOM_DY = CAB_DROP - 0.5;
+const BOOM_LEN = Math.hypot(BOOM_DX, BOOM_DY);
+const BOOM_ANGLE = Math.atan2(BOOM_DY, BOOM_DX);
+
+/** Crane: mast, cab, boom, rope, hook, and the junk hanging in its straps. */
 const Crane = ({
   runRef,
   nextIndex,
@@ -194,25 +213,29 @@ const Crane = ({
   runRef: { current: Run };
   nextIndex: number;
 }) => {
-  const mast = useRef<Mesh>(null);
-  const jib = useRef<Group>(null);
+  const root = useRef<Group>(null);
+  const mast = useRef<(Group | null)[]>([]);
+  const top = useRef<Group>(null);
   const rope = useRef<Mesh>(null);
   const hook = useRef<Group>(null);
   const hanging = useRef<Group>(null);
-  const jibW = FEEL.viewWidth + 4;
-  const mastTex = useTruss(1);
-  const jibTex = useTruss(jibW / 0.5);
+  useLayoutEffect(() => {
+    const r = root.current;
+    return r ? toonify(r, { ink: 0.025, minInk: 0.02 }) : undefined;
+  }, []);
   useFrame(() => {
     const run = runRef.current;
     const h = run.hook();
-    const mastX = -FEEL.viewWidth / 2 - 0.6;
-    if (mast.current) {
-      const top = h.pivotY + 0.6;
-      mast.current.scale.y = top + 3;
-      mast.current.position.set(mastX, (top - 3) / 2, -1.5);
-      mastTex.repeat.set(1, (top + 3) / 0.6);
-    }
-    jib.current?.position.set(0, h.pivotY + 0.25, 0);
+    const cabY = h.pivotY - CAB_DROP;
+    // Only the mast sections near the camera, up to the cab.
+    const base = Math.floor((run.camY - 16) / SEG) * SEG;
+    mast.current.forEach((g, i) => {
+      if (!g) return;
+      const y = base + i * SEG;
+      g.visible = y + SEG <= cabY && y >= -2;
+      g.position.set(MAST_X, y, -0.6);
+    });
+    top.current?.position.set(MAST_X, cabY, -0.6);
     if (rope.current) {
       const dx = h.x;
       const len = Math.sqrt(dx * dx + (h.pivotY - h.y) ** 2);
@@ -220,7 +243,10 @@ const Crane = ({
       rope.current.position.set(dx / 2, (h.pivotY + h.y) / 2, 0);
       rope.current.rotation.z = h.angle;
     }
-    hook.current?.position.set(h.x, h.y, 0);
+    if (hook.current) {
+      hook.current.position.set(h.x, h.y, 0);
+      hook.current.rotation.z = h.angle;
+    }
     if (hanging.current) {
       const ready = run.ready;
       const a = run.arrival;
@@ -229,49 +255,65 @@ const Crane = ({
       hanging.current.rotation.z = -h.angle * 0.6;
     }
   });
+  const strapTop: [number, number] = [0, 0.3 + SIM.blockH];
   return (
-    <group>
-      <mesh ref={mast}>
-        <boxGeometry args={[0.6, 1, 0.6]} />
-        <meshStandardMaterial
-          color="#ffc23d"
-          map={mastTex}
-          alphaTest={0.5}
-          transparent
-          metalness={0.2}
-          roughness={0.5}
-        />
-      </mesh>
-      <group ref={jib}>
-        <mesh position={[-1.5, 0, -0.2]}>
-          <boxGeometry args={[jibW, 0.5, 0.5]} />
-          <meshStandardMaterial
-            color="#ffc23d"
-            map={jibTex}
-            alphaTest={0.5}
-            transparent
-            metalness={0.2}
-            roughness={0.5}
-          />
+    <group ref={root}>
+      {Array.from({ length: MAST_SECTIONS }, (_, i) => (
+        <group
+          key={i}
+          ref={(g) => {
+            mast.current[i] = g;
+          }}
+        >
+          <MastSection />
+        </group>
+      ))}
+      <group ref={top}>
+        {/* Cab */}
+        <mesh position={[0.25, 0.1, 0.5]}>
+          <boxGeometry args={[1.0, 0.85, 0.9]} />
+          <meshStandardMaterial color={CRANE} />
         </mesh>
-        {/* The trolley the rope hangs from. */}
-        <mesh position={[0, -0.32, 0]}>
-          <boxGeometry args={[0.7, 0.26, 0.7]} />
-          <meshStandardMaterial color="#2f3446" metalness={0.4} />
+        <mesh position={[0.45, 0.18, 0.96]}>
+          <boxGeometry args={[0.45, 0.4, 0.04]} />
+          <meshStandardMaterial color="#6a5cb8" />
         </mesh>
+        {/* Counter-jib and its weight */}
+        <group position={[0, 0.5, 0]} rotation={[0, 0, Math.PI]}>
+          <Lattice length={2.4} depth={0.45} />
+        </group>
+        <mesh position={[-2.1, 0.15, 0]}>
+          <boxGeometry args={[0.8, 0.7, 0.7]} />
+          <meshStandardMaterial color="#8f88b0" />
+        </mesh>
+        {/* The boom, up to the tip over the tower */}
+        <group position={[0, 0.5, 0]} rotation={[0, 0, BOOM_ANGLE]}>
+          <Lattice length={BOOM_LEN + 0.4} depth={0.5} />
+        </group>
+        {/* A tie from the mast top to the boom tip */}
+        <Bar a={[0, 1.6]} b={[BOOM_DX, CAB_DROP]} r={0.025} color={INK} />
+        <Bar a={[0, 1.6]} b={[-2.1, 0.5]} r={0.025} color={INK} />
+        <Bar a={[0, 0.5]} b={[0, 1.6]} r={0.08} />
       </group>
       <mesh ref={rope}>
-        <cylinderGeometry args={[0.025, 0.025, 1, 6]} />
-        <meshStandardMaterial color="#2b2b2b" />
+        <cylinderGeometry args={[0.03, 0.03, 1, 6]} />
+        <meshBasicMaterial color={INK} />
       </mesh>
       <group ref={hook}>
-        <mesh position={[0, -0.12, 0]}>
-          <boxGeometry args={[0.34, 0.24, 0.34]} />
-          <meshStandardMaterial color="#e2574c" metalness={0.3} />
+        <mesh position={[0, 0.02, 0]}>
+          <boxGeometry args={[0.32, 0.2, 0.3]} />
+          <meshStandardMaterial color={CRANE} />
+        </mesh>
+        <mesh position={[0, -0.22, 0]} rotation={[0, 0, Math.PI * 0.15]}>
+          <torusGeometry args={[0.13, 0.05, 8, 16, Math.PI * 1.4]} />
+          <meshStandardMaterial color={CRANE} />
         </mesh>
       </group>
       <group ref={hanging}>
-        <Block w={SIM.blockW} h={SIM.blockH} color={pieceColor(nextIndex)} />
+        {/* Straps from the hook to the load's top corners */}
+        <Bar a={strapTop} b={[-0.7, SIM.blockH]} r={0.022} color={INK} />
+        <Bar a={strapTop} b={[0.7, SIM.blockH]} r={0.022} color={INK} />
+        <Junk kind={junkKind(nextIndex)} w={SIM.blockW} h={SIM.blockH} />
       </group>
     </group>
   );
@@ -437,21 +479,14 @@ export const Scene = ({
   insetBottom,
 }: SceneProps) => (
   <Canvas
-    shadows
+    flat
     dpr={[1, 1.75]}
     camera={{ fov: FOV, position: [0, 3, 20], near: 0.1, far: 300 }}
     style={{ touchAction: 'none' }}
   >
-    <hemisphereLight args={['#fff1e0', '#4b4868', 1.25]} />
-    <directionalLight
-      position={[6, 14, 10]}
-      intensity={1.6}
-      color="#fff0dc"
-      castShadow
-      shadow-mapSize={[1024, 1024]}
-    />
-    {/* A cool rim light from behind, to lift shapes off the sky. */}
-    <directionalLight position={[-8, 6, -10]} intensity={0.9} color="#9fb6ff" />
+    {/* Flat (no tone mapping) so toon colours come out as picked. */}
+    <hemisphereLight args={['#ffffff', '#8f86c8', 1.0]} />
+    <directionalLight position={[6, 14, 10]} intensity={1.15} color="#fff4e6" />
     <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
     <Sky runRef={runRef} chaser={chaser} />
