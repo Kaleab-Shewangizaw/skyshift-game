@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { dayNumber } from '../../shared/day';
 import { GAME_NAMES } from '../../shared/games';
 import { shareText } from '../../shared/share';
+import { CheckIcon, ShareIcon, StreakIcon } from '../components/Icons';
 import type { GameProps } from './types';
 
 type Props = GameProps & {
-  /** Big result line, e.g. "💥 94%". */
+  /** Big result line (the height, the stars). */
   headline: ReactNode;
   /** Game-specific lines under it (best today, champion...). */
   children?: ReactNode;
@@ -59,8 +60,8 @@ export const ResultCard = ({
       )}
       {children}
       {attempt && streak.current > 0 && (
-        <p className="mt-1 text-sm font-bold text-orange-600">
-          🔥 {streak.current}-day streak
+        <p className="mt-1 inline-flex items-center gap-1 text-sm font-bold text-orange-600">
+          <StreakIcon size={18} /> {streak.current}-day streak
           {streak.best > streak.current ? ` (best ${streak.best})` : ''}
         </p>
       )}
@@ -78,7 +79,15 @@ export const ResultCard = ({
             disabled={busy || state.shared}
             onClick={() => void act(service.share)}
           >
-            {state.shared ? 'Shared ✓' : 'Share as comment'}
+            {state.shared ? (
+              <span className="inline-flex items-center gap-1.5">
+                <CheckIcon size={18} /> Shared
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <ShareIcon size={20} /> Share as comment
+              </span>
+            )}
           </button>
         )}
         {attempt && !state.joined && (

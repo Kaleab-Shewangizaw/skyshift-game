@@ -414,16 +414,6 @@ button {
     rgb(20 14 40 / 0.6) 100%
   );
 }
-.title-logo {
-  letter-spacing: 0.02em;
-  paint-order: stroke fill;
-  -webkit-text-stroke: 6px #2d2140;
-  background: linear-gradient(180deg, #fff6c9 0%, #ffc23d 55%, #ff8a3d 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 6px 0 #2d2140);
-}
 /* Floats gently, like it weighs nothing. */
 .float-y {
   animation: float-y 3.2s ease-in-out infinite;

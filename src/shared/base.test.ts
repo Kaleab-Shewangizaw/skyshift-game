@@ -21,7 +21,7 @@ void test('day numbers and titles', () => {
   assert.equal(dayNumber('2026-12-05'), 11);
   assert.equal(
     postTitle('outclimb', '2026-11-25'),
-    'Outclimb · Day 1 · 🟢 Gloop'
+    'Outclimb · Day 1 · The Gloop'
   );
 });
 
@@ -80,6 +80,6 @@ void test('share text', () => {
       },
       { rank: 4, players: 40, beatPct: 92 }
     ),
-    'Outclimb · Day 1 · 🟢 · Pip climbed 52m ⭐⭐⭐ · combo x7 · #4'
+    'Outclimb · Day 1 · vs the Gloop · Pip climbed 52m · 3/3 stars · combo x7 · #4'
   );
 });

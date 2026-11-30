@@ -47,7 +47,7 @@ export const playBot = (
   return tower.result();
 };
 
-/** Accuracy of the bots that set ⭐, ⭐⭐ and ⭐⭐⭐. */
+/** Accuracy of the bots that set the 1, 2 and 3 star targets. */
 export const STAR_ACCURACY = [0.7, 0.85, 0.95] as const;
 
 /**

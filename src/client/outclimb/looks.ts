@@ -20,10 +20,10 @@ export const LOOKS: Record<Chaser, Look> = {
 
 /** Building styles: wall colour and lit-window colour. */
 export const BUILDING_LOOKS = [
-  { wall: '#a2574a', window: '#ffe9a8' },
-  { wall: '#8c8f96', window: '#d9f1ff' },
-  { wall: '#4f6d8f', window: '#a8e6ff' },
-  { wall: '#c2a36b', window: '#fff3c4' },
+  { wall: '#ffd8cc', window: '#ffe9a8' },
+  { wall: '#ffffff', window: '#d9f1ff' },
+  { wall: '#cfdcff', window: '#a8e6ff' },
+  { wall: '#ffeccc', window: '#fff3c4' },
 ] as const;
 
 export const STREET = '#5d6470';

@@ -48,6 +48,16 @@ export type Particle = {
   size: number;
   /** Gravity on this particle, m/s² (negative floats up). */
   g: number;
+  color?: string;
+};
+
+export type ShockRing = {
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+  maxScale: number;
+  color: string;
 };
 
 /** A bolt Pip threw at the alien after a PERFECT. */
@@ -141,6 +151,8 @@ export class Run {
   private slowMoLeft = 0;
   readonly pieces: VisPiece[] = [];
   readonly dust: Particle[] = [];
+  readonly sparks: Particle[] = [];
+  readonly rings: ShockRing[] = [];
   readonly bolts: Bolt[] = [];
   readonly building: BuildingInfo;
   shake = 0;
@@ -279,12 +291,19 @@ export class Run {
       : (side * SIM.baseW) / 2;
   }
 
-  /** The top placed piece, as drawn. */
-  private visibleTop(): VisPiece | null {
+  /** The top placed piece, as drawn (or null if still on the roof). */
+  visibleTop(): VisPiece | null {
     let best: VisPiece | null = null;
     for (const p of this.pieces)
       if (p.state === 'placed' && (!best || p.y > best.y)) best = p;
     return best;
+  }
+
+  /** Where the next falling block wants to land (world coords). */
+  landingTarget(): { x: number; y: number; w: number } {
+    const top = this.visibleTop();
+    if (!top) return { x: 0, y: this.roofY, w: SIM.baseW };
+    return { x: top.x + this.swayAt(top.y), y: top.y + top.h, w: top.w };
   }
 
   /** Tap: release the piece on the hook. */
@@ -371,6 +390,12 @@ export class Run {
     }
 
     stepParticles(this.dust, dt, 3);
+    stepParticles(this.sparks, dt, 1.5);
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i]!;
+      r.age += dt;
+      if (r.age >= r.life) this.rings.splice(i, 1);
+    }
     this.updateBolts();
 
     // Camera and crane ease toward the tower top; never snap.
@@ -409,6 +434,17 @@ export class Run {
         this.hitAt = this.time;
         sfx.bonk();
         this.shake += 0.1;
+        const hx = this.faceAt(this.chaserY - 1, 1) + 0.3;
+        const hy = this.chaserY - 0.6;
+        this.burstSparks(hx, hy, 10, '#7cf7ff');
+        this.rings.push({
+          x: hx,
+          y: hy,
+          age: 0,
+          life: 0.35,
+          maxScale: 1.8,
+          color: '#7cf7ff',
+        });
       }
     }
     for (let i = this.bolts.length - 1; i >= 0; i--)
@@ -534,6 +570,15 @@ export class Run {
       p.state = 'grapple';
       sfx.grapple();
       this.shake += 0.3;
+      this.burstSparks(p.x, p.y, 16, '#7cf7ff');
+      this.rings.push({
+        x: p.x,
+        y: p.y,
+        age: 0,
+        life: 0.55,
+        maxScale: 2.8,
+        color: '#7cf7ff',
+      });
       this.pop({ id: ++this.popId, kind: 'grapple' });
       return;
     }
@@ -574,6 +619,20 @@ export class Run {
     if (e.result === 'perfect') {
       sfx.chime(e.combo);
       this.pop({ id: ++this.popId, kind: 'perfect', combo: e.combo });
+      this.burstSparks(
+        p.x,
+        p.y + p.h * 0.5,
+        12 + Math.min(e.combo, 8) * 2,
+        e.combo >= 5 ? '#7cf7ff' : '#ffd84d'
+      );
+      this.rings.push({
+        x: p.x,
+        y: p.y + 0.05,
+        age: 0,
+        life: 0.45,
+        maxScale: 1.9 + Math.min(e.combo, 6) * 0.25,
+        color: e.combo >= 5 ? '#7cf7ff' : '#ffe066',
+      });
       if (e.combo >= FEEL.slowMoCombo) this.slowMoLeft = FEEL.slowMoMs;
       // Pip grabs a bolt off the new block and throws it at the alien.
       if (e.knock > 0)
@@ -652,6 +711,29 @@ export class Run {
         life: 0.45 + Math.random() * 0.4,
         size: 0.1 + Math.random() * 0.14,
         g: 3,
+      });
+    }
+  }
+
+  private burstSparks(
+    x: number,
+    y: number,
+    count: number,
+    color: string
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const spd = 2.2 + Math.random() * 3.8;
+      this.sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd + 1.2,
+        age: 0,
+        life: 0.35 + Math.random() * 0.3,
+        size: 0.08 + Math.random() * 0.08,
+        g: 6,
+        color,
       });
     }
   }

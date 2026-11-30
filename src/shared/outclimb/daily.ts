@@ -11,35 +11,31 @@ export { CHASERS, type Chaser };
 
 export const ALIEN_INFO: Record<
   Chaser,
-  { name: string; emoji: string; sting: string; blurb: string }
+  { name: string; sting: string; blurb: string }
 > = {
   gloop: {
     name: 'Gloop',
-    emoji: '🟢',
     sting: 'THE GLOOP',
     blurb: 'Slow, steady, never stops.',
   },
   brute: {
     name: 'Brute',
-    emoji: '🗿',
     sting: 'THE BRUTE',
     blurb: 'Waits… then leaps.',
   },
   swarm: {
     name: 'Swarm',
-    emoji: '🦇',
     sting: 'THE SWARM',
     blurb: 'Fast and twitchy.',
   },
   stalker: {
     name: 'Stalker',
-    emoji: '👁️',
     sting: 'THE STALKER',
     blurb: 'Hesitate and it pounces.',
   },
 };
 
-/** Kept for older call sites: the name and emoji of each alien. */
+/** Kept for older call sites: the name of each alien. */
 export const CHASER_INFO = ALIEN_INFO;
 
 const STORIES = [
@@ -120,9 +116,9 @@ export const practiceConfig = (seed: number, alien?: Chaser): DayConfig => {
   return alien ? { ...c, chaser: alien } : c;
 };
 
-/** "🦇 Swarm" */
+/** "The Swarm" */
 export const alienLine = (c: DayConfig): string =>
-  `${ALIEN_INFO[c.chaser].emoji} ${ALIEN_INFO[c.chaser].name}`;
+  `The ${ALIEN_INFO[c.chaser].name}`;
 
 /** Yesterday, for "go to today" links and teasers. */
 export const yesterday = (dateKey: string): string => addDays(dateKey, -1);

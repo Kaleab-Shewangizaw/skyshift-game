@@ -29,6 +29,18 @@ import {
   type RunListeners,
 } from './run';
 import { Scene } from './Scene';
+import logoUrl from '../assets/logo.png';
+import {
+  CheckIcon,
+  CrownIcon,
+  HeightIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  SpeedIcon,
+  StarEmptyIcon,
+  StarIcon,
+} from '../components/Icons';
+import { AlienPortrait, PipCaughtPortrait } from '../components/Portraits';
 
 // One official run per UTC day (the day's config, replayed and scored by the
 // server) and unlimited practice runs (a random seed, never on the board).
@@ -101,9 +113,9 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
         >
           <div className="h-0.5 w-3 bg-white/80" />
           <span
-            className={`hud-glass ml-1 whitespace-nowrap px-1.5 py-px text-[10px] font-black ${banked >= t ? 'text-amber-300' : 'text-white/90'}`}
+            className={`hud-glass ml-1 inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-px text-[10px] font-black ${banked >= t ? 'text-amber-300' : 'text-white/90'}`}
           >
-            {'★'.repeat(i + 1)} {Math.round(t)}m
+            <Stars n={i + 1} size={9} /> {Math.round(t)}m
           </span>
         </div>
       ))}
@@ -111,13 +123,35 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
   );
 };
 
+/** n filled stars in a row. */
+const Stars = ({ n, size }: { n: number; size: number }) => (
+  <span className="inline-flex gap-px">
+    {Array.from({ length: n }, (_, i) => (
+      <StarIcon key={i} size={size} />
+    ))}
+  </span>
+);
+
+/** Three stars, `got` of them filled. */
+const StarRating = ({ got, size }: { got: number; size: number }) => (
+  <span className="inline-flex gap-0.5">
+    {[0, 1, 2].map((i) =>
+      i < got ? (
+        <StarIcon key={i} size={size} />
+      ) : (
+        <StarEmptyIcon key={i} size={size} />
+      )
+    )}
+  </span>
+);
+
 /** The rush level, and how close the next speed-up is. */
 const SpeedPill = ({ level, dropped }: { level: number; dropped: number }) => {
   const into = dropped % SIM.rushLevelBlocks;
   return (
     <div className="hud-glass mx-auto inline-flex items-center gap-2 px-3 py-1.5">
-      <span className="text-sm font-black tracking-wide text-amber-300">
-        ⚡ SPEED {level + 1}
+      <span className="flex items-center gap-1 text-sm font-black tracking-wide text-amber-300">
+        <SpeedIcon size={16} /> SPEED {level + 1}
       </span>
       <span className="flex gap-0.5">
         {Array.from({ length: SIM.rushLevelBlocks }, (_, i) => (
@@ -415,7 +449,7 @@ export const OutclimbGame = (props: GameProps) => {
             ref={meter}
             className="hud-glass mt-2 flex w-44 items-center gap-2 px-2 py-1"
           >
-            <span className="text-base leading-none">{info.emoji}</span>
+            <AlienPortrait kind={chaser} className="h-6 w-6 shrink-0" />
             <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/35">
               <div
                 ref={meterFill}
@@ -445,7 +479,7 @@ export const OutclimbGame = (props: GameProps) => {
           onClick={toggleMute}
           aria-label={muted ? 'Unmute' : 'Mute'}
         >
-          {muted ? '🔇' : '🔊'}
+          {muted ? <SoundOffIcon size={22} /> : <SoundOnIcon size={22} />}
         </button>
       </div>
 
@@ -467,8 +501,9 @@ export const OutclimbGame = (props: GameProps) => {
       )}
 
       {playing && ended && !official && (
-        <div className="pointer-events-none absolute inset-x-0 top-[24%] flex justify-center px-6">
-          <div className="card sheet-in w-full max-w-xs p-4 text-center">
+        <div className="pointer-events-none absolute inset-x-0 top-[36%] flex justify-center px-6">
+          <div className="card sheet-in relative w-full max-w-xs p-4 pt-12 text-center">
+            <PipCaughtPortrait className="absolute -top-12 left-1/2 h-24 w-24 -translate-x-1/2" />
             <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
               The {info.name.toLowerCase()}
               {chaser === 'swarm' ? 's' : ''} got Pip at level {hud.level + 1}
@@ -481,9 +516,9 @@ export const OutclimbGame = (props: GameProps) => {
               {(hud.score - hud.height).toFixed(1)}m combo bonus
             </p>
             {stars.length === 3 && (
-              <p className="text-lg">
-                {'⭐'.repeat(starsFor(hud.score, stars)) || '—'}
-              </p>
+              <div className="mt-1 flex justify-center">
+                <StarRating got={starsFor(hud.score, stars)} size={26} />
+              </div>
             )}
             <p className="mt-3 text-sm font-bold text-stone-500">
               Tap to practise again
@@ -514,19 +549,26 @@ export const OutclimbGame = (props: GameProps) => {
 
       {mode.kind === 'menu' && (
         <div className="menu-scrim absolute inset-0 flex flex-col items-center justify-end gap-4 p-5 pb-10">
-          <div className="float-y text-center">
-            <h1 className="title-logo text-6xl font-black leading-none text-white">
-              OUTCLIMB
-            </h1>
+          <div className="float-y flex flex-col items-center text-center">
+            {/* The art has empty space under the wordmark: crop it off. */}
+            <div className="aspect-[1024/330] w-72 overflow-hidden">
+              <img
+                src={logoUrl}
+                alt="Outclimb"
+                draggable={false}
+                className="h-auto w-full select-none"
+              />
+            </div>
             <p className="text-outline-sm mt-2 text-sm font-bold text-white">
               Stack fast. Don’t get caught.
             </p>
           </div>
           <div className="card sheet-in w-full max-w-sm p-4 text-center">
             <div className="flex items-center gap-3 rounded-2xl bg-stone-800 px-3 py-2 text-left text-white">
-              <span className="text-4xl leading-none">
-                {ALIEN_INFO[dailyConfig(state.dateKey).chaser].emoji}
-              </span>
+              <AlienPortrait
+                kind={dailyConfig(state.dateKey).chaser}
+                className="h-14 w-14 shrink-0"
+              />
               <div className="min-w-0">
                 <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/60">
                   Day {dailyConfig(state.dateKey).chapter} · today’s alien
@@ -545,7 +587,9 @@ export const OutclimbGame = (props: GameProps) => {
                   key={i}
                   className="rounded-xl bg-amber-100 py-1 text-xs font-black text-stone-700"
                 >
-                  <div className="text-amber-500">{'★'.repeat(i + 1)}</div>
+                  <div className="flex justify-center">
+                    <Stars n={i + 1} size={14} />
+                  </div>
                   {Math.round(t)}m
                 </div>
               ))}
@@ -575,8 +619,10 @@ export const OutclimbGame = (props: GameProps) => {
                   onPointerDown={stop}
                   onClick={() => setMode({ kind: 'result' })}
                 >
-                  Official run done ✓ {state.attempt.result.height.toFixed(1)}m
-                  · see results
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckIcon size={18} /> Official run done ·{' '}
+                    {state.attempt.result.height.toFixed(1)}m · see results
+                  </span>
                 </button>
               )}
               <button
@@ -602,11 +648,23 @@ export const OutclimbGame = (props: GameProps) => {
           <ResultCard
             {...props}
             headline={
-              state.attempt
-                ? `📏 ${state.attempt.result.height.toFixed(1)}m ${'⭐'.repeat(starsFor(state.attempt.result.score, stars))}`
-                : state.summary?.top[0]
-                  ? `👑 ${state.summary.top[0].height.toFixed(1)}m`
-                  : 'No runs yet'
+              state.attempt ? (
+                <span className="inline-flex items-center gap-2">
+                  <HeightIcon size={34} />
+                  {state.attempt.result.height.toFixed(1)}m
+                  <StarRating
+                    got={starsFor(state.attempt.result.score, stars)}
+                    size={22}
+                  />
+                </span>
+              ) : state.summary?.top[0] ? (
+                <span className="inline-flex items-center gap-2">
+                  <CrownIcon size={34} />
+                  {state.summary.top[0].height.toFixed(1)}m
+                </span>
+              ) : (
+                'No runs yet'
+              )
             }
             onPractice={state.isToday ? () => start(false) : undefined}
           >
@@ -622,7 +680,15 @@ export const OutclimbGame = (props: GameProps) => {
                 {state.summary.top.slice(0, 5).map((t, i) => (
                   <li key={i} className="flex justify-between">
                     <span>
-                      {i === 0 ? '👑' : `${i + 1}.`} u/{t.username}
+                      {i === 0 ? (
+                        <CrownIcon
+                          size={16}
+                          className="inline-block align-[-3px]"
+                        />
+                      ) : (
+                        `${i + 1}.`
+                      )}{' '}
+                      u/{t.username}
                     </span>
                     <span className="font-bold">{t.score.toFixed(1)}m</span>
                   </li>

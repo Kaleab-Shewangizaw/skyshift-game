@@ -1,6 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
-import type { Group, Mesh } from 'three';
+import {
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
+  type Group,
+  type Mesh,
+} from 'three';
+import facadeUrl from '../assets/tex-building.jpg';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { BUILDING_LOOKS, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';
@@ -15,28 +22,22 @@ const GROUND = -12;
 export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
   const look = BUILDING_LOOKS[b.look % BUILDING_LOOKS.length]!;
   const height = b.roof - GROUND;
-  const windows = useMemo(() => {
-    const out: [number, number][] = [];
-    for (let y = b.roof - 1.2; y > GROUND + 1; y -= 1.6)
-      for (const x of [-1.4, -0.45, 0.45, 1.4]) out.push([x, y]);
-    return out;
-  }, [b.roof]);
+  // The generated facade, tiled about every 2.3 m.
+  const facade = useMemo(() => {
+    const t = new TextureLoader().load(facadeUrl);
+    t.colorSpace = SRGBColorSpace;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.repeat.set(FEEL.buildingWidth / 2.3, height / 2.3);
+    t.anisotropy = 4;
+    return t;
+  }, [height]);
   return (
     <group position={[b.x, 0, 0]}>
       <mesh position={[0, GROUND + height / 2 - 0.6, -0.3]} receiveShadow>
         <boxGeometry args={[FEEL.buildingWidth, height, DEPTH + 1]} />
-        <meshStandardMaterial color={look.wall} flatShading />
+        <meshStandardMaterial color={look.wall} map={facade} roughness={0.85} />
       </mesh>
-      {windows.map(([x, y], i) => (
-        <mesh key={i} position={[x, y, 0.42]}>
-          <boxGeometry args={[0.55, 0.75, 0.05]} />
-          <meshStandardMaterial
-            color={look.window}
-            emissive={look.window}
-            emissiveIntensity={(i * 7) % 5 === 0 ? 0.6 : 0.05}
-          />
-        </mesh>
-      ))}
       {/* The roof slab the blocks stand on. */}
       <mesh position={[0, b.roof - 0.3, 0]} receiveShadow castShadow>
         <boxGeometry args={[SIM.baseW, 0.6, DEPTH + 0.4]} />

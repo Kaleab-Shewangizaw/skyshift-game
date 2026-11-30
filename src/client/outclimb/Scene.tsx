@@ -1,12 +1,18 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
-  CanvasTexture,
-  RepeatWrapping,
+  AdditiveBlending,
   type Group,
   type Mesh,
+  MeshBasicMaterial,
   type PerspectiveCamera,
+  type Sprite,
 } from 'three';
+import {
+  createBlockTextures,
+  createGlowSpriteTexture,
+  createTrussTexture,
+} from './textures';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
@@ -19,6 +25,8 @@ const FOV = 40;
 /** Depth of the pieces toward the camera. */
 const DEPTH = 1.4;
 const DUST_POOL = 60;
+const SPARK_POOL = 80;
+const RING_POOL = 10;
 
 const PALETTE = [
   '#ff9f43',
@@ -92,70 +100,45 @@ const CameraRig = ({
   return null;
 };
 
-/** Window columns across a block's front, as fractions of its width. */
-const WINDOWS = [-0.3, 0, 0.3];
+/** Shared block textures — built once per mount. */
+const useBlockTextures = () => useMemo(() => createBlockTextures(), []);
 
 /**
  * A block (one apartment floor) whose origin is its bottom centre, so
- * squash keeps it grounded: walls, a lighter roof edge, lit windows.
+ * squash keeps it grounded: textured walls, cream roof edge, lit windows.
  */
-const Block = ({ w, h, color }: { w: number; h: number; color: string }) => (
-  <group>
-    <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-      <boxGeometry args={[w, h, DEPTH]} />
-      <meshStandardMaterial color={color} roughness={0.7} flatShading />
-    </mesh>
-    {/* Roof edge, so stacked floors read as separate pieces. */}
-    <mesh position={[0, h - 0.05, 0]}>
-      <boxGeometry args={[w + 0.06, 0.1, DEPTH + 0.06]} />
-      <meshStandardMaterial color="#fff6e6" roughness={0.6} />
-    </mesh>
-    <mesh position={[0, 0.03, 0]}>
-      <boxGeometry args={[w + 0.02, 0.06, DEPTH + 0.02]} />
-      <meshStandardMaterial color="#2d2140" transparent opacity={0.35} />
-    </mesh>
-    {WINDOWS.map((f) => (
-      <group key={f} position={[f * w, h * 0.48, DEPTH / 2 + 0.01]}>
-        <mesh>
-          <boxGeometry args={[0.42, 0.38, 0.02]} />
-          <meshStandardMaterial color="#fff6e6" />
-        </mesh>
-        <mesh position={[0, 0, 0.012]}>
-          <planeGeometry args={[0.32, 0.28]} />
-          <meshStandardMaterial
-            color="#ffe8a3"
-            emissive="#ffcf5c"
-            emissiveIntensity={0.55}
-          />
-        </mesh>
-      </group>
-    ))}
-  </group>
-);
+const Block = ({ w, h, color }: { w: number; h: number; color: string }) => {
+  const { map, emissiveMap } = useBlockTextures();
+  return (
+    <group>
+      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w, h, DEPTH]} />
+        <meshStandardMaterial
+          color={color}
+          map={map}
+          emissiveMap={emissiveMap}
+          emissive="#ffcf5c"
+          emissiveIntensity={0.4}
+          roughness={0.65}
+        />
+      </mesh>
+      {/* Cream roof ledge — separates stacked floors visually */}
+      <mesh position={[0, h - 0.04, 0]}>
+        <boxGeometry args={[w + 0.07, 0.09, DEPTH + 0.07]} />
+        <meshStandardMaterial color="#fff6e6" roughness={0.55} />
+      </mesh>
+      {/* Navy drop-shadow base so each floor reads as separate */}
+      <mesh position={[0, 0.03, 0]}>
+        <boxGeometry args={[w + 0.02, 0.07, DEPTH + 0.02]} />
+        <meshStandardMaterial color="#2d2140" transparent opacity={0.38} />
+      </mesh>
+    </group>
+  );
+};
 
 /** A see-through lattice, drawn once, for the crane's mast and jib. */
 const useTruss = (repeatX: number) =>
-  useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
-    const g = c.getContext('2d');
-    if (g) {
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = 7;
-      g.strokeRect(3, 3, 58, 58);
-      g.lineWidth = 5;
-      g.beginPath();
-      g.moveTo(0, 64);
-      g.lineTo(64, 0);
-      g.stroke();
-    }
-    const t = new CanvasTexture(c);
-    t.wrapS = RepeatWrapping;
-    t.wrapT = RepeatWrapping;
-    t.repeat.set(repeatX, 1);
-    return t;
-  }, [repeatX]);
+  useMemo(() => createTrussTexture(repeatX), [repeatX]);
 
 /** One dropped piece: falling, placed (with squash and sway), or toppling. */
 const PieceView = ({
@@ -335,6 +318,96 @@ const DustView = ({ runRef }: { runRef: { current: Run } }) => {
   );
 };
 
+/** Pooled glowing sparks (PERFECTs, bolt hits, grapple bursts). */
+const SparkView = ({ runRef }: { runRef: { current: Run } }) => {
+  const refs = useRef<(Sprite | null)[]>([]);
+  const glow = useMemo(() => createGlowSpriteTexture(), []);
+  useFrame(() => {
+    const sparks = runRef.current.sparks;
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const d = sparks[i];
+      if (!d) {
+        m.visible = false;
+        return;
+      }
+      m.visible = true;
+      const k = d.age / d.life;
+      m.position.set(d.x, d.y, 0.9);
+      m.scale.setScalar(d.size * 4 * (1 - k));
+      m.material.color.set(d.color ?? '#ffe066');
+      m.material.opacity = 1 - k * k;
+    });
+  });
+  return (
+    <group>
+      {Array.from({ length: SPARK_POOL }, (_, i) => (
+        <sprite
+          key={i}
+          ref={(m) => {
+            refs.current[i] = m;
+          }}
+          visible={false}
+        >
+          <spriteMaterial
+            map={glow}
+            transparent
+            depthWrite={false}
+            blending={AdditiveBlending}
+            fog={false}
+          />
+        </sprite>
+      ))}
+    </group>
+  );
+};
+
+/** Pooled shock rings that spread out from a PERFECT or a hit. */
+const RingView = ({ runRef }: { runRef: { current: Run } }) => {
+  const refs = useRef<(Mesh | null)[]>([]);
+  useFrame(() => {
+    const rings = runRef.current.rings;
+    refs.current.forEach((m, i) => {
+      if (!m) return;
+      const r = rings[i];
+      if (!r) {
+        m.visible = false;
+        return;
+      }
+      m.visible = true;
+      const k = r.age / r.life;
+      const ease = 1 - (1 - k) * (1 - k);
+      m.position.set(r.x, r.y, 0.85);
+      m.scale.set(0.3 + ease * r.maxScale, (0.3 + ease * r.maxScale) * 0.35, 1);
+      if (m.material instanceof MeshBasicMaterial) {
+        m.material.color.set(r.color);
+        m.material.opacity = 0.9 * (1 - k);
+      }
+    });
+  });
+  return (
+    <group>
+      {Array.from({ length: RING_POOL }, (_, i) => (
+        <mesh
+          key={i}
+          ref={(m) => {
+            refs.current[i] = m;
+          }}
+          visible={false}
+        >
+          <ringGeometry args={[0.82, 1, 40]} />
+          <meshBasicMaterial
+            transparent
+            depthWrite={false}
+            blending={AdditiveBlending}
+            fog={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
 export type SceneProps = {
   runRef: { current: Run };
   /** The pieces to draw (changes on drops and clean-ups). */
@@ -392,5 +465,7 @@ export const Scene = ({
       <PieceView key={`${runKey}:${p.index}`} runRef={runRef} piece={p} />
     ))}
     <DustView runRef={runRef} />
+    <RingView runRef={runRef} />
+    <SparkView runRef={runRef} />
   </Canvas>
 );
