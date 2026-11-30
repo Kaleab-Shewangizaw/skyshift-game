@@ -27,3 +27,23 @@ export const junkKind = (index: number): JunkKind => {
   const prev = index > 0 ? hash(index - 1) % JUNK.length : -1;
   return JUNK[k === prev ? (k + 1) % JUNK.length : k]!;
 };
+
+/**
+ * Where Pip stands on top of a piece: x from its centre, feet height from
+ * its bottom, and depth. Not every piece has a flat top: Pip stands on a
+ * car's roof and on a couch's armrest.
+ */
+export const standOn = (
+  kind: JunkKind,
+  w: number,
+  h: number
+): { dx: number; feet: number; z: number } => {
+  switch (kind) {
+    case 'car':
+      return { dx: 0.28, feet: h * 0.99, z: 0 };
+    case 'couch':
+      return { dx: w / 2 - 0.14, feet: h * 0.72, z: 0.05 };
+    default:
+      return { dx: w / 2 - 0.42, feet: h, z: 0.1 };
+  }
+};

@@ -2,6 +2,7 @@ import type { Chaser, DayConfig } from '../../shared/outclimb/daily';
 import { Tower, type DropEvent, type Outcome } from '../../shared/outclimb/sim';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { sfx } from '../lib/sfx';
+import { junkKind, standOn } from './junkKinds';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
@@ -71,36 +72,59 @@ export type Bolt = {
 };
 
 export type PipState =
-  'hang' | 'climb' | 'fall' | 'cheer' | 'grapple' | 'caught';
+  | 'stand'
+  | 'duck'
+  | 'hang'
+  | 'climb'
+  | 'mantle'
+  | 'fall'
+  | 'cheer'
+  | 'grapple'
+  | 'caught';
 
 /**
- * Pip, the climber, clinging to the tower's right face. Purely visual: the
- * sim only knows the tower height. `y` is Pip's height (the tower top Pip
- * holds on to); the model hangs PIP_HANG below it.
+ * Pip, the climber. Purely visual: the sim only knows the pile height.
+ *
+ * Pip waits standing on top of the pile, near its right edge. When a piece
+ * is dropped, Pip hops off the edge and hangs on the side, out of its way.
+ * When it lands, Pip climbs hand over hand up its side, then mantles over
+ * the top and stands up on it, ready for the next one.
  */
 export type Pip = {
   state: PipState;
-  x: number;
+  /** Pip's height in the chase: the pile top Pip is on, metres. */
   y: number;
+  /** Where Pip's feet are drawn, and how far toward the camera. */
+  x: number;
+  feet: number;
+  z: number;
   /** Run time the current state began, s. */
   since: number;
-  fromY: number;
-  toY: number;
-  /** Seconds of the current move. */
+  /** Seconds of the current move, and where it started. */
   dur: number;
+  fromX: number;
+  fromFeet: number;
+  fromZ: number;
   /** Run time of the last landing, s (for a bounce). */
   landedAt: number;
-  /** A PERFECT is waiting for Pip to finish climbing before the cheer. */
+  /** A PERFECT is waiting for Pip to be back on top before the cheer. */
   cheerNext: boolean;
-  /** A grapple burst is waiting for Pip to finish climbing. */
+  /** A grapple burst is waiting for Pip to be back on top. */
   grappleNext: boolean;
   panic: boolean;
 };
 
-/** Pip's feet hang this far below the tower top, metres. */
-export const PIP_HANG = 0.95;
-/** Pip's body centre sits this far out from the tower's face, metres. */
-const PIP_OUT = 0.2;
+/** Hanging on the side, Pip's feet are this far below the top, metres. */
+const PIP_HANG = 1.15;
+/** Hanging, Pip's body centre is this far out from the side, metres. */
+const PIP_OUT = 0.28;
+/** Standing, Pip stays this far in from the right edge, metres. */
+const PIP_EDGE = 0.42;
+/** Depth: on top, toward the middle; on the side, on the front corner. */
+const Z_TOP = 0.1;
+const Z_SIDE = 0.72;
+
+const smooth = (k: number) => k * k * (3 - 2 * k);
 
 export type Pop =
   | { id: number; kind: 'perfect'; combo: number }
@@ -198,13 +222,16 @@ export class Run {
     this.chaserY = this.tower.chaserY(0);
     this.building = { k: 0, x: 0, roof: 0, look: config.look };
     this.pip = {
-      state: 'hang',
-      x: FEEL.buildingWidth / 2 + PIP_OUT,
+      state: 'stand',
       y: 0,
+      x: SIM.baseW / 2 - PIP_EDGE,
+      feet: 0,
+      z: Z_TOP,
       since: 0,
-      fromY: 0,
-      toY: 0,
       dur: 0,
+      fromX: 0,
+      fromFeet: 0,
+      fromZ: 0,
       landedAt: -1,
       cheerNext: false,
       grappleNext: false,
@@ -326,6 +353,7 @@ export class Run {
     this.heldGain += event.gain;
     this.heldKnock += event.pushBack;
     if (event.knock > 0) this.stunUntil = event.stunUntil;
+    this.pipDuck();
     const fromY = h.y - HANG - event.h;
     const toY = event.y;
     const fall = Math.max(0.01, fromY - toY);
@@ -504,91 +532,173 @@ export class Run {
   // Pip
   // ---------------------------------------------------------------------
 
-  private pipMove(state: PipState, toY: number, dur: number) {
+  /** Height of the pile's top, as drawn. */
+  private topY(): number {
+    const top = this.visibleTop();
+    return top ? top.y + top.h : this.roofY;
+  }
+
+  /** Where Pip stands on top of the pile (on its top piece's surface). */
+  private standSpot(): { x: number; feet: number; z: number } {
+    const top = this.visibleTop();
+    if (!top) {
+      const y = this.roofY;
+      return { x: this.faceAt(y - 0.05, 1) - PIP_EDGE, feet: y, z: Z_TOP };
+    }
+    const on = standOn(junkKind(top.index), top.w, top.h);
+    return {
+      x: top.x + on.dx + this.swayAt(top.y + top.h),
+      feet: top.y + on.feet,
+      z: on.z,
+    };
+  }
+
+  /** Where Pip hangs on the pile's right side. */
+  private hangSpot(): { x: number; feet: number; z: number } {
+    const y = this.topY();
+    return {
+      x: this.faceAt(y - 0.4, 1) + PIP_OUT,
+      feet: y - PIP_HANG,
+      z: Z_SIDE,
+    };
+  }
+
+  private pipBegin(state: PipState, dur: number) {
     const p = this.pip;
     p.state = state;
     p.since = this.time;
-    p.fromY = p.y;
-    p.toY = toY;
     p.dur = dur;
+    p.fromX = p.x;
+    p.fromFeet = p.feet;
+    p.fromZ = p.z;
   }
 
-  /** Something landed (or fell off): Pip climbs onto the new top. */
+  /** A piece is coming: hop off the edge and hang on the side. */
+  private pipDuck() {
+    const s = this.pip.state;
+    if (s === 'stand' || s === 'cheer' || s === 'mantle' || s === 'grapple')
+      this.pipBegin('duck', FEEL.pipDuckMs / 1000);
+  }
+
+  /** A piece landed (or fell off): climb onto the new top. */
   private pipToTop(e: DropEvent, perfect: boolean) {
     const p = this.pip;
     if (p.state === 'caught') return;
     p.cheerNext = perfect;
     p.grappleNext = e.grapple;
     if (e.height < p.y - 0.2) {
-      // The blocks went from under Pip's hands: slip down to what's left.
-      this.pipMove('fall', e.height, 0);
+      // The pile went from under Pip: drop, and catch the new edge.
+      this.pipBegin('fall', 0);
     } else if (e.height > p.y + 0.01) {
-      // Hand over hand up the side of the new block.
-      this.pipMove('climb', e.height, FEEL.pipClimbMs / 1000);
+      // Hand over hand up the side of the new piece.
+      this.pipBegin('climb', FEEL.pipClimbMs / 1000);
       sfx.hop();
-    } else this.pipLand();
+    } else this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
   }
 
   private updatePip(dt: number) {
     const p = this.pip;
     const t = this.time - p.since;
-    if (p.state === 'climb') {
-      const k = Math.min(1, t / p.dur);
-      // Quick pull, then settle.
-      p.y = p.fromY + (p.toY - p.fromY) * (1 - (1 - k) * (1 - k));
-      if (k >= 1) this.pipLand();
-    } else if (p.state === 'grapple') {
-      // Zoom up on the grapple line, then drop back onto the tower.
-      const up = FEEL.grappleUpMs / 1000;
-      const down = FEEL.grappleDownMs / 1000;
-      if (t < up)
-        p.y = p.toY + FEEL.grappleRise * Math.sin((t / up) * (Math.PI / 2));
-      else if (t < up + down) {
-        const k = (t - up) / down;
-        p.y = p.toY + FEEL.grappleRise * (1 - k * k);
-      } else {
-        p.y = p.toY;
-        this.pipLand();
+    const k = p.dur > 0 ? Math.min(1, t / p.dur) : 1;
+    const top = this.topY();
+    const put = (q: { x: number; feet: number; z: number }) => {
+      p.x = q.x;
+      p.feet = q.feet;
+      p.z = q.z;
+    };
+    switch (p.state) {
+      case 'stand':
+      case 'cheer':
+        put(this.standSpot());
+        if (p.state === 'cheer' && t > 0.6) p.state = 'stand';
+        break;
+      case 'hang':
+        put(this.hangSpot());
+        break;
+      case 'duck': {
+        // A quick hop off the edge, then down onto the side.
+        const to = this.hangSpot();
+        const e = smooth(k);
+        p.x = p.fromX + (to.x - p.fromX) * e;
+        p.feet =
+          p.fromFeet +
+          (to.feet - p.fromFeet) * e +
+          Math.sin(k * Math.PI) * 0.18;
+        p.z = p.fromZ + (to.z - p.fromZ) * e;
+        if (k >= 1) p.state = 'hang';
+        break;
       }
-    } else if (p.state === 'fall') {
-      p.y -= PIP_FALL_G * t * dt;
-      if (p.y <= p.toY) {
-        p.y = p.toY;
-        this.pipLand();
+      case 'climb': {
+        const to = this.hangSpot();
+        p.feet = p.fromFeet + (to.feet - p.fromFeet) * (1 - (1 - k) ** 2);
+        p.x = this.faceAt(p.feet + PIP_HANG - 0.4, 1) + PIP_OUT;
+        p.z = Z_SIDE;
+        if (k >= 1) this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
+        break;
       }
-    } else if (p.state === 'cheer') {
-      if (t > 0.6) p.state = 'hang';
-    } else if (p.state === 'caught') {
-      // Grabbed: Pip is dragged down a little.
-      p.y = p.toY - Math.min(0.6, t * 0.5);
-    } else if (p.state === 'hang') {
-      // Hold on to the top as it is drawn.
-      const top = this.visibleTop();
-      p.y = top ? top.y + top.h : this.roofY;
+      case 'mantle': {
+        // Pull up over the edge, then step in and stand.
+        const to = this.standSpot();
+        const up = smooth(Math.min(1, k / 0.6));
+        const step = smooth(Math.max(0, (k - 0.35) / 0.65));
+        p.feet = p.fromFeet + (to.feet - p.fromFeet) * up;
+        p.x = p.fromX + (to.x - p.fromX) * step;
+        p.z = p.fromZ + (to.z - p.fromZ) * step;
+        if (k >= 1) this.pipLand();
+        break;
+      }
+      case 'fall': {
+        const to = this.hangSpot();
+        p.feet -= PIP_FALL_G * t * dt;
+        p.x += (to.x - p.x) * Math.min(1, dt * 10);
+        p.z = Z_SIDE;
+        if (p.feet <= to.feet) {
+          p.feet = to.feet;
+          p.landedAt = this.time;
+          this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
+        }
+        break;
+      }
+      case 'grapple': {
+        // Zoom up on the grapple line, then drop back onto the top.
+        put(this.standSpot());
+        const upS = FEEL.grappleUpMs / 1000;
+        const downS = FEEL.grappleDownMs / 1000;
+        if (t < upS)
+          p.feet += FEEL.grappleRise * Math.sin((t / upS) * (Math.PI / 2));
+        else if (t < upS + downS) {
+          const d = (t - upS) / downS;
+          p.feet += FEEL.grappleRise * (1 - d * d);
+        } else this.pipLand();
+        break;
+      }
+      case 'caught':
+        // Grabbed: dragged down a little.
+        p.feet = p.fromFeet - Math.min(0.6, t * 0.5);
+        break;
     }
-    // Always against the right face, at chest height.
-    p.x = this.faceAt(p.y - 0.35, 1) + PIP_OUT;
+    // Pip's height in the chase: the top Pip is on (or falling to).
+    p.y = p.state === 'fall' ? Math.min(top, p.feet + PIP_HANG) : top;
     p.panic =
       p.state === 'caught' ||
       Math.abs(this.tower.lean) > FEEL.leanWarn ||
       p.y - this.chaserY < FEEL.pipPanicGap;
   }
 
+  /** Back on top: stand, cheer, or set off a grapple burst. */
   private pipLand() {
     const p = this.pip;
-    p.y = p.toY;
     p.landedAt = this.time;
     p.since = this.time;
     if (p.grappleNext) {
-      // Grapple burst: zoom up, then back down onto the same spot.
       p.grappleNext = false;
       p.state = 'grapple';
       sfx.grapple();
       this.shake += 0.3;
-      this.burstSparks(p.x, p.y, 16, '#7cf7ff');
+      this.burstSparks(p.x, p.feet, 16, '#7cf7ff');
       this.rings.push({
         x: p.x,
-        y: p.y,
+        y: p.feet,
         age: 0,
         life: 0.55,
         maxScale: 2.8,
@@ -601,7 +711,7 @@ export class Run {
       p.state = 'cheer';
       p.cheerNext = false;
       sfx.cheer();
-    } else p.state = 'hang';
+    } else p.state = 'stand';
   }
 
   // ---------------------------------------------------------------------
@@ -653,7 +763,7 @@ export class Run {
       if (e.knock > 0)
         this.bolts.push({
           fromX: this.pip.x,
-          fromY: this.pip.y - 0.4,
+          fromY: this.pip.feet + 0.8,
           at: this.time,
           knock: e.pushBack,
           hit: false,
@@ -683,7 +793,7 @@ export class Run {
     const p = this.pip;
     p.state = 'caught';
     p.since = this.time;
-    p.toY = p.y;
+    p.fromFeet = p.feet;
     sfx.caught();
     this.shake += 0.4;
     this.emitHud();
