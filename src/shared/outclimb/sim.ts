@@ -102,7 +102,9 @@ export type DropEvent = {
   height: number;
   /** Centre x of the top piece after this drop (where Pip stands). */
   topX: number;
-  /** How far the chaser jumped closer because of lost blocks, metres. */
+  /** This drop was a bump (a lost block or a sloppy landing). */
+  bump: boolean;
+  /** How far the chaser jumped closer because of the bump, metres. */
   gain: number;
   /** How far a PERFECT knocked the chaser down, metres (0 otherwise). */
   knock: number;
@@ -137,14 +139,13 @@ export type SimResult = {
 const BASE = { x: 0, w: SIM.baseW };
 
 /**
- * Rubber band: the chaser climbs faster when it's far behind Pip, so it never
- * drops out of the race, but gently (capped) so good play pulls away.
+ * Swing period after this many drops, ms: it keeps getting faster as the
+ * tower grows, closing in on SIM.minSwingPeriodMs but never reaching it.
  */
-export const chaserSpeed = (behind: number): number =>
-  Math.min(
-    SIM.chaserCatchUpMax,
-    1 + SIM.chaserCatchUp * Math.max(0, behind - SIM.chaserCatchUpFrom)
-  );
+export const swingPeriod = (config: SimConfig, dropped: number): number =>
+  SIM.minSwingPeriodMs +
+  (config.swingPeriodMs - SIM.minSwingPeriodMs) *
+    Math.pow(SIM.swingSpeedup, dropped);
 
 /** Knockback for a PERFECT at this combo count, metres. */
 export const perfectKnock = (combo: number): number =>
@@ -234,6 +235,11 @@ export class Tower {
 
   get score(): number {
     return this.height + this.bonus;
+  }
+
+  /** The swing's current period, ms. */
+  get period(): number {
+    return swingPeriod(this.config, this.dropped);
   }
 
   /** The current rush level. */
@@ -329,14 +335,11 @@ export class Tower {
     // Advance the swing: keep the phase continuous, then speed up a little.
     const since = this.lastT === null ? t : t - this.lastT;
     this.phase = (this.phase + this.omega * since) % (2 * Math.PI);
-    const period = Math.max(
-      SIM.minSwingPeriodMs,
-      this.config.swingPeriodMs * (1 - SIM.swingSpeedupPerPiece * (index + 1))
-    );
-    this.omega = (2 * Math.PI) / period;
+    this.omega = (2 * Math.PI) / swingPeriod(this.config, index + 1);
     const prevDrop = this.lastT ?? 0;
     this.lastT = t;
 
+    const before = this.height;
     const top = this.stack[this.stack.length - 1];
     const support = top ?? { x: BASE.x, w: BASE.w, y: 0, h: 0 };
     const y = top ? top.y + top.h : 0;
@@ -353,11 +356,8 @@ export class Tower {
 
     let toppled: number[] = [];
     let toppleDir = 0;
-    let lostBlocks = 0;
-    if (result === 'miss') {
-      this.combo = 0;
-      lostBlocks = 1;
-    } else {
+    if (result === 'miss') this.combo = 0;
+    else {
       this.stack.push({ index, x, y, w, h, mass: w * h });
       if (result === 'perfect') {
         this.combo++;
@@ -367,7 +367,6 @@ export class Tower {
       // Topple from the lowest failing level until what's left stands.
       for (let s = stability(this.stack); s.failAt !== null;) {
         const gone = this.stack.splice(s.failAt + 1);
-        lostBlocks += gone.length;
         toppled = [...gone.map((p) => p.index).reverse(), ...toppled];
         if (toppleDir === 0) toppleDir = s.lean < 0 ? -1 : 1;
         s = stability(this.stack);
@@ -376,11 +375,16 @@ export class Tower {
     }
     this.lean = stability(this.stack).lean;
 
-    // Settle where the chaser got to, then: every lost block lets it jump
-    // closer; a PERFECT stuns it and knocks it down.
+    // A bump: a lost block, or a landing so sloppy Pip stumbles.
+    const bump =
+      result === 'miss' ||
+      toppled.length > 0 ||
+      (result === 'land' && Math.abs(offset) > SIM.bumpOffset * w);
+
+    // Settle where the chaser got to. Then a bump brings it right behind
+    // Pip (or, if it already was, it has Pip); a PERFECT stuns it and knocks
+    // it down; and it's never further behind than the leash.
     const kind = this.config.chaser;
-    const gain = kind === null ? 0 : SIM.chaserGainPerBlock * lostBlocks;
-    // Every few combo steps, a grapple burst leaves it further behind.
     const grapple =
       result === 'perfect' &&
       this.combo > 0 &&
@@ -389,20 +393,41 @@ export class Tower {
       kind !== null && result === 'perfect'
         ? perfectKnock(this.combo) + (grapple ? SIM.grappleBurstM : 0)
         : 0;
-    if (kind !== null && t > this.chaserT)
-      this.chaserBase +=
-        this.config.speed *
-        this.chaserMul *
-        climbed(kind, this.chaserT, t, prevDrop);
-    this.chaserBase += gain - knock;
+    let gain = 0;
+    let bumpCaught = false;
+    if (kind !== null) {
+      if (t > this.chaserT)
+        this.chaserBase +=
+          this.config.speed *
+          this.chaserMul *
+          climbed(kind, this.chaserT, t, prevDrop);
+      const wob = wobble(kind, t);
+      if (bump) {
+        if (before - (this.chaserBase + wob) < SIM.hotGap) bumpCaught = true;
+        else {
+          const close = this.height - SIM.closeGap - wob;
+          gain = Math.max(0, close - this.chaserBase);
+          this.chaserBase += gain;
+        }
+      }
+      this.chaserBase -= knock;
+      this.chaserBase = Math.max(
+        this.chaserBase,
+        this.height - SIM.leashGap - wob
+      );
+    }
     this.chaserT = Math.max(
       this.chaserT,
       t + (knock > 0 ? SIM.perfectStunMs : 0)
     );
-    // The rubber band, and the rush: faster every few blocks, for good.
-    this.chaserMul =
-      chaserSpeed(this.height - this.chaserBase) * rushSpeed(index + 1);
-    // A jump (or a topple dropping Pip) can mean it has Pip right now.
+    // The rush: faster every few blocks, for good.
+    this.chaserMul = rushSpeed(index + 1);
+    if (bumpCaught) {
+      this.outcome = 'caught';
+      this.endT = t;
+      this.scanT = Math.floor(t / GRID) * GRID + GRID;
+    }
+    // A topple dropping Pip can also mean it has Pip right now.
     this.caughtNow(t);
     const level = rushLevel(index + 1);
 
@@ -429,6 +454,7 @@ export class Tower {
       lean: this.lean,
       height: this.height,
       topX: this.stack[this.stack.length - 1]?.x ?? 0,
+      bump,
       gain,
       knock,
       grapple,

@@ -22,8 +22,12 @@ export const playBot = (
   while (!tower.finished && tower.dropped < BOT_MAX_PIECES) {
     const desired = Math.max(tower.nextDropAt, prev + cadenceMs);
     const top = tower.stack[tower.stack.length - 1];
-    const perfect = rng() < accuracy;
-    const off = SIM.botMissMin + rng() * (SIM.botMissMax - SIM.botMissMin);
+    // A faster swing is harder to time: aim and accuracy both suffer.
+    const slow = tower.period / config.swingPeriodMs;
+    const perfect = rng() < accuracy * Math.pow(slow, SIM.botFade);
+    const off =
+      (SIM.botMissMin + rng() * (SIM.botMissMax - SIM.botMissMin)) /
+      Math.pow(slow, SIM.botFade);
     // Like a real player, it usually leans its sloppy drops back against
     // the tower's lean rather than at random.
     const fix = tower.lean > 0 ? -1 : 1;
@@ -31,7 +35,7 @@ export const playBot = (
     const target = (top?.x ?? 0) + (perfect ? 0 : side * off);
     // Wait (up to one swing) for the hook to come round to the target.
     let best = desired;
-    for (let t = desired; t < desired + SIM.swingPeriodMs; t += 5)
+    for (let t = desired; t < desired + tower.period; t += 5)
       if (
         Math.abs(tower.hookX(t) - target) < Math.abs(tower.hookX(best) - target)
       )

@@ -145,6 +145,12 @@ const PopText = ({ pop }: { pop: Pop }) => {
         <div className="mt-1 text-2xl text-white">LEVEL {pop.level + 1}</div>
       </div>
     );
+  if (pop.kind === 'bump')
+    return (
+      <div className="pop-rise text-outline text-4xl font-black text-orange-400">
+        BUMP!
+      </div>
+    );
   if (pop.kind === 'miss')
     return (
       <div className="pop-rise text-outline text-3xl font-black text-stone-200">

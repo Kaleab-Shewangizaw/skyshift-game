@@ -10,10 +10,10 @@ export const SIM = {
   swingAmp: 2.6,
   /** One full left-right-left swing at the start, ms. */
   swingPeriodMs: 2600,
-  /** The swing gets this much faster per piece dropped (0.02 = 2%). */
-  swingSpeedupPerPiece: 0.02,
-  /** It never gets faster than this, ms per full swing. */
-  minSwingPeriodMs: 1150,
+  /** Per piece dropped, the swing's distance to its fastest shrinks to this. */
+  swingSpeedup: 0.96,
+  /** It closes in on this, ms per full swing (never quite reaches it). */
+  minSwingPeriodMs: 1000,
 
   // --- Drops ---
   /** Shortest time between two drops (the next piece has to arrive), ms. */
@@ -37,28 +37,30 @@ export const SIM = {
 
   // --- The rush: it only gets faster ---
   /** Every this many blocks dropped, the alien speeds up a level... */
-  rushLevelBlocks: 5,
+  rushLevelBlocks: 8,
   /** ...by this much per level (0.15 = +15% of its base speed)... */
-  rushPerLevel: 0.35,
+  rushPerLevel: 0.12,
   /** ...up to this many levels. */
   rushMaxLevel: 40,
 
-  // --- The chaser (a different one each day) ---
+  // --- The chaser: always right there, like a chase in a runner game ---
   /** Where it starts, metres (the top of Pip's rock is 0). */
-  chaserStart: -6,
-  /** Rubber band: only when it's more than this far behind Pip, metres... */
-  chaserCatchUpFrom: 8,
-  /** ...it speeds up by this much per metre beyond that... */
-  chaserCatchUp: 0.05,
-  /** ...up to this multiplier at most. */
-  chaserCatchUpMax: 1.8,
+  chaserStart: -4,
+  /** It's never further below Pip than this, metres (Pip drags it along). */
+  leashGap: 4,
+  /** A bump puts it this close below Pip, metres... */
+  closeGap: 1.5,
+  /** ...and a bump while it's closer than this catches Pip, metres. */
+  hotGap: 2.2,
+  /** A landing this far off-centre (fraction of the piece's width) is a bump. */
+  bumpOffset: 0.35,
   /**
    * Chaser speed by UTC weekday, Sunday first: Mon/Tue easy, Wed–Fri medium,
    * Sat hard, Sun hardest. Multiplies every chaser's climb rate.
    */
-  weekSpeed: [1.8, 1.0, 1.0, 1.3, 1.3, 1.3, 1.6],
+  weekSpeed: [1.3, 0.8, 0.8, 1.0, 1.0, 1.0, 1.15],
   /** Speed for practice runs. */
-  practiceSpeed: 1.3,
+  practiceSpeed: 1.0,
 
   // --- PERFECT fights back ---
   /** A PERFECT stuns the alien for this long, ms. */
@@ -74,8 +76,6 @@ export const SIM = {
   /** ...knocks the alien back this much more, metres. */
   grappleBurstM: 3,
 
-  /** How far it jumps closer for every block you lose (miss or topple), metres. */
-  chaserGainPerBlock: 1.0,
   /** How each chaser climbs. Rates are metres per second. */
   chasers: {
     /** Steady. */
@@ -89,12 +89,14 @@ export const SIM = {
   },
   // --- Bot players (balance tests and star targets) ---
   /** Seconds between a bot's taps, ms. */
-  botCadenceMs: 1600,
+  botCadenceMs: 1400,
   /** When a bot's first tap comes, ms. */
   botFirstDropMs: 1500,
   /** How far off-centre a bot's non-PERFECT drops land, metres. */
   botMissMin: 0.15,
-  botMissMax: 0.55,
+  botMissMax: 0.8,
+  /** A bot's aim worsens as the swing speeds up: accuracy × (period / start)^this. */
+  botFade: 0.35,
   /** How often a bot's off-centre drop leans against the tower's lean, 0..1. */
   botLeanFix: 0.7,
 } as const;
@@ -120,8 +122,9 @@ export const FEEL = {
   chaserEase: 9,
 
   // --- Urgency ---
-  /** Urgency (heartbeat, red edge, HURRY!, tremble) starts this close, metres. */
-  dangerRange: 3,
+  /** Urgency (heartbeat, red edge, HURRY!, tremble) starts this close, metres
+   *  (about SIM.hotGap: inside it, one more bump is the end). */
+  dangerRange: 2.4,
   /** Seconds between heartbeats when safe, and at full danger. */
   beatSlowS: 1.0,
   beatFastS: 0.32,

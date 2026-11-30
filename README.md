@@ -15,10 +15,13 @@ catch up. It never ends: the higher Pip gets, the faster it climbs.
   Every 5th combo step is a **grapple burst** that leaves it well behind.
 - **Off-centre** blocks land where they fall and make the tower lean. Too
   much lean and the top topples off.
-- **Every block you lose** (a miss or a topple) lets the alien jump closer.
-- **The rush.** The run is endless. Every 5 blocks the alien speeds up a
-  level (**SPEED UP!**), and it never slows down again. Sooner or later it
-  catches Pip; the question is how high you got.
+- **The chase.** The alien is always right below Pip, never more than 4 m
+  back. A **bump** (a miss, a topple, or a block landed far off-centre) puts
+  it right behind Pip. **Bump again while it's that close and it has Pip.**
+  Clean blocks and PERFECTs get Pip back out of reach.
+- **The rush.** The run is endless. The swing speeds up with every block, and
+  every 8 blocks the alien climbs a level faster (**SPEED UP!**). Hesitate
+  and it catches up on its own.
 - **Score** = Pip's height + the combo bonus.
 
 ## The daily run

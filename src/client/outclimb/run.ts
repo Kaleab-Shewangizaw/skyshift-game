@@ -92,7 +92,8 @@ export type Pop =
   | { id: number; kind: 'grapple' }
   | { id: number; kind: 'miss' }
   | { id: number; kind: 'topple'; count: number }
-  | { id: number; kind: 'speed'; level: number };
+  | { id: number; kind: 'speed'; level: number }
+  | { id: number; kind: 'bump' };
 
 export type Hud = {
   score: number;
@@ -598,6 +599,7 @@ export class Run {
         });
     }
     if (e.toppled.length) this.topple(e.toppled, e.toppleDir);
+    else if (e.bump) this.pop({ id: ++this.popId, kind: 'bump' });
     this.pipToTop(e, e.result === 'perfect');
     this.afterLanding(e);
   }

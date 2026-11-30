@@ -6,7 +6,6 @@ import { dailyConfig, practiceConfig } from './daily.ts';
 import { STAR_ACCURACY, playBot, starTargets } from './bots.ts';
 import {
   Tower,
-  chaserSpeed,
   makeConfig,
   perfectKnock,
   rushLevel,
@@ -217,40 +216,85 @@ void test('the gloop climbs steadily from its start', () => {
   );
 });
 
-void test('a missed block lets the chaser jump one block-gain closer', () => {
+/** A sloppy landing: it lands, but far enough off-centre to be a bump. */
+const SLOPPY = SIM.blockW * (SIM.bumpOffset + 0.05);
+
+void test('a sloppy landing is a bump: the alien jumps right behind Pip', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  const t = timeFor(tower, 2.3);
-  const before = tower.chaserY(t);
-  const e = tower.drop(t);
-  assert.equal(e?.result, 'miss');
-  assert.equal(e?.gain, SIM.chaserGainPerBlock);
-  assert.equal(e?.knock, 0);
-  assert.ok(
-    Math.abs((e?.chaserY ?? 0) - (before + SIM.chaserGainPerBlock)) < 1e-12
-  );
+  const e = dropAt(tower, SLOPPY);
+  assert.equal(e.result, 'land');
+  assert.ok(e.bump);
+  assert.ok(e.gain > 0);
+  assert.equal(e.outcome, 'running');
+  assert.ok(Math.abs(e.height - e.chaserY - SIM.closeGap) < 1e-9);
 });
 
-void test('toppled blocks each let it jump closer', () => {
+void test('a small wobble is not a bump', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  // (The jump may well catch Pip on the spot: that's allowed.)
-  const e = [0.7, 1.4, 2.1]
-    .map((x) => tower.drop(timeFor(tower, x)))
-    .find((d) => d && d.toppled.length);
-  assert.ok(e);
-  assert.equal(e.gain, SIM.chaserGainPerBlock * e.toppled.length);
+  const e = dropAt(tower, SIM.blockW * (SIM.bumpOffset - 0.1));
+  assert.equal(e.result, 'land');
+  assert.ok(!e.bump);
+  assert.equal(e.gain, 0);
 });
 
-void test('a PERFECT stuns the alien and knocks it down', () => {
+void test('a miss is a bump too', () => {
   const tower = gloop();
-  const t = timeFor(tower, 0);
+  dropAt(tower, 0);
+  const e = dropAt(tower, 2.3);
+  assert.equal(e.result, 'miss');
+  assert.ok(e.bump);
+  assert.ok(Math.abs(e.height - e.chaserY - SIM.closeGap) < 1e-9);
+});
+
+void test('a second bump while it is right behind catches Pip on the spot', () => {
+  const tower = gloop();
+  dropAt(tower, 0);
+  dropAt(tower, SLOPPY);
+  const e = dropAt(tower, 2.3 * -1);
+  assert.ok(e.bump);
+  assert.equal(e.outcome, 'caught');
+  assert.equal(tower.endT, e.t);
+});
+
+void test('clean blocks get Pip out of reach again', () => {
+  const tower = gloop();
+  dropAt(tower, 0);
+  dropAt(tower, SLOPPY);
+  // Two PERFECTs back on top of the sloppy block.
+  for (let i = 0; i < 2; i++) dropAt(tower, tower.stack.at(-1)!.x);
+  const t = tower.nextDropAt;
+  assert.ok(tower.height - tower.chaserY(t) >= SIM.hotGap);
+  // Now a bump is survivable.
+  const e = dropAt(tower, tower.stack.at(-1)!.x + SLOPPY);
+  assert.ok(e.bump);
+  assert.equal(e.outcome, 'running');
+});
+
+void test('it is never further below Pip than the leash', () => {
+  const tower = gloop();
+  for (let i = 0; i < 15; i++) {
+    const e = dropAt(tower, tower.stack.at(-1)?.x ?? 0);
+    assert.ok(e.height - e.chaserY <= SIM.leashGap + 1e-9, `drop ${i}`);
+  }
+});
+
+void test('a PERFECT stuns the alien and knocks it back down', () => {
+  const tower = gloop();
+  dropAt(tower, 0);
+  dropAt(tower, SLOPPY);
+  const t = timeFor(tower, tower.stack.at(-1)!.x);
   const before = tower.chaserY(t);
   const e = tower.drop(t);
   assert.equal(e?.result, 'perfect');
   assert.equal(e?.knock, SIM.perfectKnock);
   assert.equal(e?.stunUntil, t + SIM.perfectStunMs);
-  assert.ok(Math.abs(tower.chaserY(t) - (before - SIM.perfectKnock)) < 1e-12);
+  const expected = Math.max(
+    before - SIM.perfectKnock,
+    tower.height - SIM.leashGap
+  );
+  assert.ok(Math.abs(tower.chaserY(t) - expected) < 1e-9);
   // Stunned: not climbing for the stun time, then climbing again.
   assert.equal(tower.chaserY(t + SIM.perfectStunMs - 1), tower.chaserY(t));
   assert.ok(tower.chaserY(t + SIM.perfectStunMs + 500) > tower.chaserY(t));
@@ -295,36 +339,6 @@ void test('caught mid-run: later taps are ignored; the combo bonus still counts'
   assert.equal(r.endT, tower.caughtAt());
   assert.ok(tower.chaserY(r.endT ?? 0) >= r.height);
   assert.ok(tower.chaserY((r.endT ?? 0) - 10) < r.height);
-});
-
-void test('a mistake that brings the chaser up to Pip catches Pip at once', () => {
-  const tower = gloop();
-  dropAt(tower, 0);
-  // Wait until the chaser is less than one block-gain below Pip, then miss.
-  let t = tower.caughtAt() - 2000;
-  while (Math.abs(tower.hookX(t) - 2.3) > 0.03) t++;
-  assert.ok(tower.height - tower.chaserY(t) < SIM.chaserGainPerBlock);
-  const e = tower.drop(t);
-  assert.equal(e?.result, 'miss');
-  assert.equal(e?.outcome, 'caught');
-  assert.equal(tower.endT, t);
-});
-
-void test('the rubber band only pulls from far behind, and gently', () => {
-  assert.equal(chaserSpeed(0), 1);
-  assert.equal(chaserSpeed(SIM.chaserCatchUpFrom), 1);
-  assert.ok(chaserSpeed(SIM.chaserCatchUpFrom + 2) > 1);
-  assert.equal(chaserSpeed(1000), SIM.chaserCatchUpMax);
-});
-
-void test('a player playing well visibly pulls away', () => {
-  const tower = gloop();
-  const gaps: number[] = [];
-  for (let i = 0; i < 12; i++) {
-    const e = dropAt(tower, tower.stack.at(-1)?.x ?? 0);
-    gaps.push(e.height - e.chaserY);
-  }
-  assert.ok(gaps[11]! > gaps[2]! + 4, gaps.map((g) => g.toFixed(1)).join(' '));
 });
 
 void test('stop tapping and it still comes for Pip', () => {
@@ -382,7 +396,7 @@ void test('daily chapters: one alien a day, the Stalker only at weekends', () =>
   assert.equal(practiceConfig(7, 'swarm').chaser, 'swarm');
 });
 
-// --- Balance (bots tap every 2.5 s) ---
+// --- Balance (bots tap about every 1.4 s, plus waiting for the hook) ---
 
 const MONDAYS = ['2026-11-30', '2026-12-07', '2026-12-14'];
 const SUNDAYS = ['2026-12-06', '2026-12-13', '2026-12-20'];
@@ -400,7 +414,7 @@ void test('balance: everyone gets caught in the end, even a 95% player', () => {
     const r = playBot(dailyConfig(d), 0.95, 1);
     assert.equal(r.outcome, 'caught', d);
     // ...within a few minutes: a rush, not a marathon.
-    assert.ok((r.endT ?? Infinity) < 6 * 60_000, d);
+    assert.ok((r.endT ?? Infinity) < 4 * 60_000, d);
   }
 });
 
