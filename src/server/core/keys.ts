@@ -12,8 +12,6 @@ export const streakKey = 'streak';
 export const sharedKey = (dateKey: string) => `shared:${dateKey}`;
 /** userId -> "1" once they joined through the prompt. */
 export const joinedKey = 'joined';
-/** userId -> "1" once they've seen the intro. */
-export const introKey = 'intro';
 
 /** Day data is kept for 60 days so old posts can still show results. */
 export const DAY_TTL_S = 60 * 60 * 24 * 60;

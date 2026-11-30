@@ -12,7 +12,7 @@ import { parsePostMeta, type PostMeta } from '../../shared/games';
 import { scoreInput } from '../../shared/scoring';
 import { shareText } from '../../shared/share';
 import { parseSubmitRequest } from '../../shared/validate';
-import { DAY_TTL_S, introKey, joinedKey, sharedKey } from '../core/keys';
+import { DAY_TTL_S, joinedKey, sharedKey } from '../core/keys';
 import { postUrl, todayPostId } from '../core/posts';
 import {
   readAttempt,
@@ -40,7 +40,7 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
   const { userId } = context;
   const today = utcDateKey();
   const isToday = meta.dateKey === today;
-  const [username, attempt, streak, todayId, joined, shared, intro] =
+  const [username, attempt, streak, todayId, joined, shared] =
     await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
       userId ? readAttempt(meta.dateKey, userId) : Promise.resolve(null),
@@ -50,7 +50,6 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
       userId
         ? redis.hGet(sharedKey(meta.dateKey), userId)
         : Promise.resolve(undefined),
-      userId ? redis.hGet(introKey, userId) : Promise.resolve(undefined),
     ]);
   // Results (the top towers) are spoilers: only after you've played,
   // or on past days.
@@ -72,8 +71,6 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
     streak,
     joined: joined === '1',
     shared: shared === '1',
-    // Logged-out viewers see it every time; it's short and skippable.
-    seenIntro: intro === '1',
   };
 };
 
@@ -147,13 +144,6 @@ api.post('/share', async (c) => {
     throw error;
   }
   return c.json<ActionResponse>({ ok: true, message: 'Shared as a comment!' });
-});
-
-/** The viewer finished (or skipped) the intro: don't show it again. */
-api.post('/intro-seen', async (c) => {
-  const { userId } = context;
-  if (userId) await redis.hSet(introKey, { [userId]: '1' });
-  return c.json<ActionResponse>({ ok: true, message: '' });
 });
 
 api.post('/join', async (c) => {
