@@ -138,8 +138,8 @@ export const Bolts = ({ runRef }: { runRef: { current: Run } }) => {
         return;
       }
       const k = Math.min(1, ((run.time - b.at) * 1000) / FEEL.boltMs);
-      const toX = -FEEL.buildingWidth / 2 - 0.3;
-      const toY = run.chaserY + 0.6;
+      const toX = run.faceAt(run.chaserY - 1, 1) + 0.3;
+      const toY = run.chaserY - 0.6;
       m.visible = true;
       m.position.set(
         b.fromX + (toX - b.fromX) * k,

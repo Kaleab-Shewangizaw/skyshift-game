@@ -149,8 +149,8 @@ export const FEEL = {
   grappleDownMs: 450,
 
   // --- Pip ---
-  /** Hop from the ledge onto the new top piece, ms. */
-  pipHopMs: 300,
+  /** Pip's climb up the side of a new block, ms. */
+  pipClimbMs: 280,
   /** Pip panics when the chaser is this close below, metres. */
   pipPanicGap: 1.6,
 

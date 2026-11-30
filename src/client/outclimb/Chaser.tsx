@@ -2,25 +2,12 @@ import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
-import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { LOOKS } from './looks';
 import type { Run } from './run';
 
-// The alien, climbing the left face of the building and tower after Pip. Four
+// The alien, climbing the right face of the tower right below Pip. Four
 // original aliens, each a handful of low-poly shapes with its own silhouette
 // and colour, animated from the run every frame.
-
-/** x of the left face (building, then the tower on it) at height y. */
-const leftFaceAt = (run: Run, y: number): number => {
-  if (y < run.building.roof) return -FEEL.buildingWidth / 2;
-  let best: { x: number; w: number; y: number } | null = null;
-  for (const p of run.pieces) {
-    if (p.state !== 'placed') continue;
-    if (y >= p.y && y < p.y + p.h) return p.x - p.w / 2 + run.swayAt(y);
-    if (!best || p.y > best.y) best = p;
-  }
-  return best ? best.x - best.w / 2 : -SIM.baseW / 2;
-};
 
 const Glow = ({ color, r }: { color: string; r: number }) => (
   <mesh>
@@ -222,8 +209,10 @@ export const ChaserView = ({
     const y = run.chaserY;
     const speed = dt > 0 ? (y - lastY.current) / dt : 0;
     lastY.current = y;
-    // Hug the left face, a little in front so it overlaps the tower edge.
-    r.position.set(leftFaceAt(run, y) - 0.3, y - 0.45, 0.55);
+    // Hug the right face below Pip (mirrored: the models face right). Its
+    // head reaches Pip's feet just as it catches Pip.
+    r.position.set(run.faceAt(y - 1.0, 1) + 0.3, y - 1.35, 0.55);
+    r.scale.x = -1;
     // Pop in when it arrives; squash-stretch on a lunge; recoil on a hit.
     const appear = Math.min(1, (run.time - run.alienAt) / 0.35);
     const sinceLunge = run.time - run.lungeAt;

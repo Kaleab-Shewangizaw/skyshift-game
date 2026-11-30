@@ -61,31 +61,36 @@ export type Bolt = {
 };
 
 export type PipState =
-  'idle' | 'ledge' | 'hop' | 'fall' | 'cheer' | 'grapple' | 'caught';
+  'hang' | 'climb' | 'fall' | 'cheer' | 'grapple' | 'caught';
 
-/** Pip, the climber. Purely visual: the sim only knows the tower height. */
+/**
+ * Pip, the climber, clinging to the tower's right face. Purely visual: the
+ * sim only knows the tower height. `y` is Pip's height (the tower top Pip
+ * holds on to); the model hangs PIP_HANG below it.
+ */
 export type Pip = {
   state: PipState;
   x: number;
   y: number;
-  /** Which way Pip faces, -1 or 1. */
-  face: number;
   /** Run time the current state began, s. */
   since: number;
-  fromX: number;
   fromY: number;
-  toX: number;
   toY: number;
   /** Seconds of the current move. */
   dur: number;
   /** Run time of the last landing, s (for a bounce). */
   landedAt: number;
-  /** A PERFECT is waiting for Pip to land before the cheer. */
+  /** A PERFECT is waiting for Pip to finish climbing before the cheer. */
   cheerNext: boolean;
-  /** A grapple burst is waiting for Pip to land. */
+  /** A grapple burst is waiting for Pip to finish climbing. */
   grappleNext: boolean;
   panic: boolean;
 };
+
+/** Pip's feet hang this far below the tower top, metres. */
+export const PIP_HANG = 0.95;
+/** Pip's body centre sits this far out from the tower's face, metres. */
+const PIP_OUT = 0.2;
 
 export type Pop =
   | { id: number; kind: 'perfect'; combo: number }
@@ -125,8 +130,6 @@ export type RunListeners = {
 /** Gap between the hook and the top of the hanging piece. */
 const HANG = 0.35;
 const GONE_BELOW = 14;
-/** How far Pip's feet sit below the top when hanging on the ledge. */
-const LEDGE_DROP = 0.55;
 const PIP_FALL_G = 22;
 
 export class Run {
@@ -180,14 +183,11 @@ export class Run {
     this.chaserY = this.tower.chaserY(0);
     this.building = { k: 0, x: 0, roof: 0, look: config.look };
     this.pip = {
-      state: 'idle',
-      x: 0,
+      state: 'hang',
+      x: FEEL.buildingWidth / 2 + PIP_OUT,
       y: 0,
-      face: 1,
       since: 0,
-      fromX: 0,
       fromY: 0,
-      toX: 0,
       toY: 0,
       dur: 0,
       landedAt: -1,
@@ -260,6 +260,25 @@ export class Run {
     );
   }
 
+  /**
+   * x of the tower's face at height y, as drawn: side -1 is the left face,
+   * 1 the right. Below the roof it's the building's wall; above the top,
+   * the top piece's face.
+   */
+  faceAt(y: number, side: number): number {
+    if (y < this.roofY) return (side * FEEL.buildingWidth) / 2;
+    let best: VisPiece | null = null;
+    for (const p of this.pieces) {
+      if (p.state !== 'placed') continue;
+      if (y >= p.y && y < p.y + p.h)
+        return p.x + (side * p.w) / 2 + this.swayAt(y);
+      if (!best || p.y > best.y) best = p;
+    }
+    return best
+      ? best.x + (side * best.w) / 2 + this.swayAt(best.y + best.h)
+      : (side * SIM.baseW) / 2;
+  }
+
   /** The top placed piece, as drawn. */
   private visibleTop(): VisPiece | null {
     let best: VisPiece | null = null;
@@ -302,7 +321,6 @@ export class Run {
       landedAt: null,
       gone: false,
     });
-    this.pipToLedge();
     sfx.release();
     this.emitPieces();
     return true;
@@ -435,64 +453,38 @@ export class Run {
   // Pip
   // ---------------------------------------------------------------------
 
-  private pipMove(state: PipState, toX: number, toY: number, dur: number) {
+  private pipMove(state: PipState, toY: number, dur: number) {
     const p = this.pip;
     p.state = state;
     p.since = this.time;
-    p.fromX = p.x;
     p.fromY = p.y;
-    p.toX = toX;
     p.toY = toY;
     p.dur = dur;
-    if (toX !== p.x) p.face = toX > p.x ? 1 : -1;
   }
 
-  private get pipBusy(): boolean {
-    return this.pip.state === 'caught';
-  }
-
-  /** A piece is coming: duck to the right-hand ledge, away from the alien. */
-  private pipToLedge() {
-    if (this.pipBusy) return;
-    const top = this.visibleTop();
-    const cx = top ? top.x : 0;
-    const halfW = top ? top.w / 2 : SIM.baseW / 2;
-    const topY = top ? top.y + top.h : this.roofY;
-    this.pipMove('ledge', cx + (halfW + 0.12), topY - LEDGE_DROP, 0.14);
-    this.pip.face = -1;
-  }
-
-  /** Something landed (or fell off): get Pip onto the top again. */
+  /** Something landed (or fell off): Pip climbs onto the new top. */
   private pipToTop(e: DropEvent, perfect: boolean) {
     const p = this.pip;
-    if (this.pipBusy) return;
-    const falls = e.height < p.y - 0.2;
+    if (p.state === 'caught') return;
     p.cheerNext = perfect;
     p.grappleNext = e.grapple;
-    if (falls) {
-      // The ground went from under Pip: slip and drop to what's left.
-      this.pipMove('fall', e.topX, e.height, 0);
-    } else {
-      this.pipMove('hop', e.topX, e.height, FEEL.pipHopMs / 1000);
+    if (e.height < p.y - 0.2) {
+      // The blocks went from under Pip's hands: slip down to what's left.
+      this.pipMove('fall', e.height, 0);
+    } else if (e.height > p.y + 0.01) {
+      // Hand over hand up the side of the new block.
+      this.pipMove('climb', e.height, FEEL.pipClimbMs / 1000);
       sfx.hop();
-    }
+    } else this.pipLand();
   }
 
   private updatePip(dt: number) {
     const p = this.pip;
     const t = this.time - p.since;
-    if (p.state === 'ledge') {
+    if (p.state === 'climb') {
       const k = Math.min(1, t / p.dur);
-      p.x = p.fromX + (p.toX - p.fromX) * k;
-      p.y = p.fromY + (p.toY - p.fromY) * k;
-    } else if (p.state === 'hop') {
-      const k = Math.min(1, t / p.dur);
-      p.x = p.fromX + (p.toX - p.fromX) * k;
-      // A quadratic arc whose peak is above the higher end.
-      const apex = Math.max(p.fromY, p.toY) + 0.6;
-      const ctrl = 2 * apex - (p.fromY + p.toY) / 2;
-      p.y =
-        (1 - k) * (1 - k) * p.fromY + 2 * (1 - k) * k * ctrl + k * k * p.toY;
+      // Quick pull, then settle.
+      p.y = p.fromY + (p.toY - p.fromY) * (1 - (1 - k) * (1 - k));
       if (k >= 1) this.pipLand();
     } else if (p.state === 'grapple') {
       // Zoom up on the grapple line, then drop back onto the tower.
@@ -508,26 +500,23 @@ export class Run {
         this.pipLand();
       }
     } else if (p.state === 'fall') {
-      p.x += (p.toX - p.x) * Math.min(1, dt * 6);
       p.y -= PIP_FALL_G * t * dt;
       if (p.y <= p.toY) {
         p.y = p.toY;
         this.pipLand();
       }
     } else if (p.state === 'cheer') {
-      if (t > 0.55) p.state = 'idle';
+      if (t > 0.6) p.state = 'hang';
     } else if (p.state === 'caught') {
       // Grabbed: Pip is dragged down a little.
       p.y = p.toY - Math.min(0.6, t * 0.5);
-    }
-    if (p.state === 'idle' || p.state === 'cheer') {
-      // Stand on the top piece as it sways.
+    } else if (p.state === 'hang') {
+      // Hold on to the top as it is drawn.
       const top = this.visibleTop();
-      if (top) {
-        p.x = top.x;
-        p.y = top.y + top.h;
-      }
+      p.y = top ? top.y + top.h : this.roofY;
     }
+    // Always against the right face, at chest height.
+    p.x = this.faceAt(p.y - 0.35, 1) + PIP_OUT;
     p.panic =
       p.state === 'caught' ||
       Math.abs(this.tower.lean) > FEEL.leanWarn ||
@@ -536,7 +525,6 @@ export class Run {
 
   private pipLand() {
     const p = this.pip;
-    p.x = p.toX;
     p.y = p.toY;
     p.landedAt = this.time;
     p.since = this.time;
@@ -544,7 +532,6 @@ export class Run {
       // Grapple burst: zoom up, then back down onto the same spot.
       p.grappleNext = false;
       p.state = 'grapple';
-      p.since = this.time;
       sfx.grapple();
       this.shake += 0.3;
       this.pop({ id: ++this.popId, kind: 'grapple' });
@@ -554,7 +541,7 @@ export class Run {
       p.state = 'cheer';
       p.cheerNext = false;
       sfx.cheer();
-    } else p.state = 'idle';
+    } else p.state = 'hang';
   }
 
   // ---------------------------------------------------------------------
@@ -592,7 +579,7 @@ export class Run {
       if (e.knock > 0)
         this.bolts.push({
           fromX: this.pip.x,
-          fromY: this.pip.y + 0.5,
+          fromY: this.pip.y - 0.4,
           at: this.time,
           knock: e.knock,
           hit: false,

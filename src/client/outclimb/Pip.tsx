@@ -1,7 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import type { Group, Mesh } from 'three';
-import type { Run } from './run';
+import { PIP_HANG, type Run } from './run';
 
 // Pip: a small climber in a knit hat. Low-poly, big readable face. Every
 // animation is computed each frame from the run's Pip state and the clock.
@@ -28,6 +28,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
   const ohh = useRef<Mesh>(null);
   const sweat = useRef<Mesh>(null);
   const line = useRef<Mesh>(null);
+  const legs = useRef<(Mesh | null)[]>([]);
 
   useFrame(({ clock }) => {
     const run = runRef.current;
@@ -37,49 +38,62 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (!r || !b) return;
     const now = clock.elapsedTime;
     const t = run.time - p.since;
-    const onTop = p.state === 'idle' || p.state === 'cheer';
 
-    // Where Pip is. On the ledge Pip hangs on the front face of the block.
-    const sway = onTop ? run.swayAt(p.y) : 0;
+    // Clinging to the right face of the tower, turned a little toward it so
+    // the face still reads. The model's feet hang PIP_HANG below the top.
     const shake =
       p.panic && p.state !== 'caught' ? Math.sin(now * 55) * 0.025 : 0;
-    r.position.set(p.x + sway + shake, p.y, p.state === 'ledge' ? 0.85 : 0.15);
-    r.rotation.y = p.face * 0.35;
+    r.position.set(p.x + shake, p.y - PIP_HANG, 0.78);
+    r.rotation.y = -0.4;
 
-    // Body: breathe, hop stretch, landing squash, cheer jump.
-    let sy = 1 + Math.sin(now * 2.6) * 0.025;
+    // Body: a gentle sway while hanging, a pull-up stretch while climbing.
+    const climbing = p.state === 'climb';
+    const k = climbing ? Math.min(1, t / p.dur) : 0;
+    let sy = 1 + Math.sin(now * 2.6) * 0.02;
+    let tilt = Math.sin(now * 1.9) * 0.05;
     let lift = 0;
-    let tilt = 0;
-    const land = bounce(run.time - p.landedAt);
-    sy -= land * 0.28;
-    if (p.state === 'hop') sy += 0.12;
+    sy -= bounce(run.time - p.landedAt) * 0.2;
+    if (climbing) {
+      sy += Math.sin(k * Math.PI) * 0.12;
+      tilt = Math.sin(k * Math.PI * 2) * 0.12;
+    }
     if (p.state === 'cheer')
-      lift = Math.sin(Math.min(1, t / 0.55) * Math.PI) * 0.35;
+      lift = Math.sin(Math.min(1, t / 0.6) * Math.PI) * 0.12;
     if (p.state === 'fall') tilt = Math.sin(now * 18) * 0.35;
-    if (p.state === 'ledge') tilt = Math.sin(now * 3) * 0.06;
     if (p.state === 'caught') tilt = Math.sin(now * 4) * 0.2;
     if (p.state === 'grapple') sy += 0.2;
     b.position.y = lift;
     b.rotation.z = tilt;
     b.scale.set(1 + (1 - sy) * 0.6, sy, 1);
 
-    // Arms: down at rest, up when hanging, cheering, falling or caught.
-    let up = 0.25;
-    let wave = 0;
-    if (p.state === 'ledge') up = 2.7;
-    else if (p.state === 'cheer') {
-      up = 2.5;
-      wave = Math.sin(now * 16) * 0.35;
-    } else if (p.state === 'fall' || p.state === 'caught') {
-      up = 2.3;
-      wave = Math.sin(now * 22) * 0.5;
+    // Arms: both up on the wall; hand over hand while climbing; one free
+    // arm waving on a cheer; flailing when falling or caught.
+    let left = 2.85;
+    let right = 2.85;
+    if (climbing) {
+      const reach = Math.sin(k * Math.PI * 2);
+      left = 2.75 + reach * 0.35;
+      right = 2.75 - reach * 0.35;
+    } else if (p.state === 'cheer') right = 2.3 + Math.sin(now * 16) * 0.45;
+    else if (p.state === 'fall' || p.state === 'caught') {
+      left = 2.4 + Math.sin(now * 22) * 0.5;
+      right = 2.4 - Math.sin(now * 22) * 0.5;
     } else if (p.panic) {
-      up = 1.3;
-      wave = Math.sin(now * 24) * 0.45;
-    } else if (p.state === 'hop') up = 1.6;
-    else if (p.state === 'grapple') up = 2.8;
-    if (armL.current) armL.current.rotation.z = -up - wave;
-    if (armR.current) armR.current.rotation.z = up - wave;
+      left = 2.85 + Math.sin(now * 20) * 0.12;
+      right = 2.85 - Math.sin(now * 20) * 0.12;
+    }
+    if (armL.current) armL.current.rotation.z = -left;
+    if (armR.current) armR.current.rotation.z = right;
+
+    // Legs: dangle, kick while climbing, scramble in a panic.
+    const kick = climbing
+      ? Math.sin(k * Math.PI * 4) * 0.09
+      : p.panic || p.state === 'fall'
+        ? Math.sin(now * 26) * 0.06
+        : Math.sin(now * 2.2) * 0.015;
+    legs.current.forEach((leg, i) => {
+      if (leg) leg.position.y = 0.09 + (i === 0 ? kick : -kick);
+    });
 
     // Face. Blink every few seconds; wide eyes in a panic; happy squint on a cheer.
     const blinking = now % 3.7 < 0.12;
@@ -116,8 +130,15 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       </mesh>
       <group ref={body}>
         {/* Legs */}
-        {[-0.09, 0.09].map((x) => (
-          <mesh key={x} position={[x, 0.09, 0]} castShadow>
+        {[-0.09, 0.09].map((x, i) => (
+          <mesh
+            key={x}
+            ref={(m) => {
+              legs.current[i] = m;
+            }}
+            position={[x, 0.09, 0]}
+            castShadow
+          >
             <boxGeometry args={[0.1, 0.18, 0.12]} />
             <meshStandardMaterial color={DARK} flatShading />
           </mesh>
