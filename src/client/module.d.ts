@@ -3,6 +3,13 @@ declare module '*.png' {
   export default content;
 }
 
+// Images imported with ?inline become data URLs inside the bundle, so they
+// never depend on how the host serves separate files.
+declare module '*?inline' {
+  const content: string;
+  export default content;
+}
+
 declare module '*.jpg' {
   const content: string;
   export default content;

@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { dayNumber, utcDateKey } from '../shared/day';
 import { GAME_NAMES, GAME_TAGLINES, parsePostMeta } from '../shared/games';
-import splashUrl from './assets/splash.jpg';
+import splashUrl from './assets/splash.jpg?inline';
 
 // Inline (feed) view: keep it light. The games load in game.html.
 export const Splash = () => {

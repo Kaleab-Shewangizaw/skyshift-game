@@ -7,7 +7,7 @@ import {
   type Group,
   type Mesh,
 } from 'three';
-import facadeUrl from '../assets/tex-building.jpg';
+import facadeUrl from '../assets/tex-building.jpg?inline';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { BUILDING_LOOKS, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';

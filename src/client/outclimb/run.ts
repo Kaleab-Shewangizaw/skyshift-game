@@ -129,10 +129,13 @@ const smooth = (k: number) => k * k * (3 - 2 * k);
 export type Pop =
   | { id: number; kind: 'perfect'; combo: number }
   | { id: number; kind: 'grapple' }
-  | { id: number; kind: 'miss' }
-  | { id: number; kind: 'topple'; count: number }
+  | { id: number; kind: 'miss'; warn: boolean }
+  | { id: number; kind: 'topple'; count: number; warn: boolean }
   | { id: number; kind: 'speed'; level: number }
-  | { id: number; kind: 'bump' };
+  | { id: number; kind: 'bump'; warn: boolean };
+
+/** Why the alien got Pip: a bump while it was right behind, or too slow. */
+export type EndCause = 'bump' | 'slow';
 
 export type Hud = {
   score: number;
@@ -145,6 +148,19 @@ export type Hud = {
   outcome: Outcome;
   /** The rush level (the alien speeds up each level). */
   level: number;
+  /** Why the run ended (null while it's running). */
+  cause: EndCause | null;
+};
+
+/**
+ * The gap to the alien as drawn, from the real one, metres. Compressed so
+ * the danger zone reads at a glance: once one more bump would end the run
+ * (gap < SIM.hotGap) it's drawn right at Pip's heels; at 0 it has Pip.
+ */
+export const drawGap = (gap: number): number => {
+  if (gap <= 0) return -0.4;
+  if (gap <= SIM.hotGap) return -0.4 + (0.85 * gap) / SIM.hotGap;
+  return 0.45 + ((gap - SIM.hotGap) * 2.15) / (SIM.leashGap - SIM.hotGap);
 };
 
 /** What React needs to mount a piece's mesh. */
@@ -395,11 +411,14 @@ export class Run {
     const g = FEEL.fallGravity;
 
     // The alien: eases after the sim so jumps read as lunges and knockback
-    // lands with the bolt.
-    const target =
+    // lands with the bolt; drawn by drawGap so "right behind" looks it. When
+    // it gets Pip it lunges all the way up and grabs.
+    const caught = this.tower.outcome === 'caught';
+    const simY =
       this.tower.chaserY(this.clockMs) - this.heldGain + this.heldKnock;
-    this.chaserY +=
-      (target - this.chaserY) * Math.min(1, realDt * FEEL.chaserEase);
+    const target = this.pip.y - drawGap(caught ? 0 : this.pip.y - simY);
+    const chase = caught ? FEEL.chaserEase * 1.6 : FEEL.chaserEase;
+    this.chaserY += (target - this.chaserY) * Math.min(1, realDt * chase);
 
     let cleanup = false;
     for (const p of this.pieces) {
@@ -501,7 +520,7 @@ export class Run {
     const clamp = (v: number) => Math.max(0, Math.min(1, v));
     let target = 0;
     if (!this.tower.finished) {
-      const gap = this.pip.y - this.chaserY;
+      const gap = this.realGap();
       const chase = clamp(1 - (gap - 0.5) / (FEEL.dangerRange - 0.5));
       const lean = clamp(
         (Math.abs(this.tower.lean) - FEEL.leanWarn) / (1 - FEEL.leanWarn)
@@ -682,7 +701,7 @@ export class Run {
     p.panic =
       p.state === 'caught' ||
       Math.abs(this.tower.lean) > FEEL.leanWarn ||
-      p.y - this.chaserY < FEEL.pipPanicGap;
+      this.realGap() < FEEL.pipPanicGap;
   }
 
   /** Back on top: stand, cheer, or set off a grapple burst. */
@@ -727,7 +746,11 @@ export class Run {
       p.vy = -FEEL.fallGravity * p.fallDur;
       p.vr = -dir * 4;
       sfx.whoosh();
-      this.pop({ id: ++this.popId, kind: 'miss' });
+      this.pop({
+        id: ++this.popId,
+        kind: 'miss',
+        warn: e.outcome === 'running',
+      });
       this.pipToTop(e, false);
       this.afterLanding(e);
       return;
@@ -769,8 +792,14 @@ export class Run {
           hit: false,
         });
     }
-    if (e.toppled.length) this.topple(e.toppled, e.toppleDir);
-    else if (e.bump) this.pop({ id: ++this.popId, kind: 'bump' });
+    if (e.toppled.length)
+      this.topple(e.toppled, e.toppleDir, e.outcome === 'running');
+    else if (e.bump)
+      this.pop({
+        id: ++this.popId,
+        kind: 'bump',
+        warn: e.outcome === 'running',
+      });
     this.pipToTop(e, e.result === 'perfect');
     this.afterLanding(e);
   }
@@ -784,6 +813,20 @@ export class Run {
     }
     this.emitHud();
     if (e.outcome !== 'running') this.end();
+  }
+
+  /** The real gap to the alien (the sim's), metres. */
+  private realGap(): number {
+    const t = this.tower;
+    return t.finished ? 0 : t.height - t.chaserY(this.clockMs);
+  }
+
+  /** Why the run ended: the last drop was a bump that ended it, or not. */
+  private cause(): EndCause | null {
+    const t = this.tower;
+    if (t.outcome !== 'caught') return null;
+    const last = t.events.at(-1);
+    return last && last.bump && last.t === t.endT ? 'bump' : 'slow';
   }
 
   private end() {
@@ -807,7 +850,7 @@ export class Run {
     this.shake += 0.12;
   }
 
-  private topple(indices: number[], dir: number): void {
+  private topple(indices: number[], dir: number, warn: boolean): void {
     const falling = this.pieces
       .filter((p) => indices.includes(p.index))
       .sort((a, b) => a.y - b.y);
@@ -820,7 +863,7 @@ export class Run {
     });
     sfx.crash(indices.length);
     this.shake += FEEL.toppleShake * Math.min(1.5, 0.5 + indices.length * 0.2);
-    this.pop({ id: ++this.popId, kind: 'topple', count: indices.length });
+    this.pop({ id: ++this.popId, kind: 'topple', count: indices.length, warn });
   }
 
   private puff(x: number, y: number, w: number, impact: number): void {
@@ -889,6 +932,7 @@ export class Run {
       lean: t.lean,
       outcome: t.outcome,
       level: t.level,
+      cause: this.cause(),
     };
   }
 

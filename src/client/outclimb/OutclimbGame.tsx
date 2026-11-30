@@ -29,7 +29,7 @@ import {
   type RunListeners,
 } from './run';
 import { Scene } from './Scene';
-import logoUrl from '../assets/logo.png';
+import logoUrl from '../assets/logo.png?inline';
 import {
   CheckIcon,
   CrownIcon,
@@ -66,6 +66,7 @@ const EMPTY_HUD: Hud = {
   lean: 0,
   outcome: 'running',
   level: 0,
+  cause: null,
 };
 
 /** Local play mode only: ?chaser=bats picks the chaser. */
@@ -199,21 +200,23 @@ const PopText = ({ pop }: { pop: Pop }) => {
         <div className="mt-1 text-2xl text-white">LEVEL {pop.level + 1}</div>
       </div>
     );
-  if (pop.kind === 'bump')
-    return (
-      <div className="pop-rise text-outline text-4xl font-black text-orange-400">
-        BUMP!
-      </div>
-    );
-  if (pop.kind === 'miss')
-    return (
-      <div className="pop-rise text-outline text-3xl font-black text-stone-200">
-        MISS
-      </div>
-    );
+  const [label, color] =
+    pop.kind === 'bump'
+      ? ['BUMP!', 'text-orange-400']
+      : pop.kind === 'miss'
+        ? ['MISS!', 'text-stone-200']
+        : [`TOPPLED! −${pop.count}`, 'text-red-400'];
   return (
-    <div className="pop-rise text-outline text-4xl font-black text-red-400">
-      TOPPLED! −{pop.count}
+    <div className="pop-rise text-center">
+      <div className={`text-outline text-4xl font-black ${color}`}>{label}</div>
+      {/* Every bump brings the alien right behind Pip: say so. */}
+      {pop.warn && (
+        <div className="text-outline-sm mt-1 text-base font-black text-white">
+          IT’S RIGHT BEHIND PIP!
+          <br />
+          <span className="text-red-300">One more bump and it’s got Pip</span>
+        </div>
+      )}
     </div>
   );
 };
@@ -499,6 +502,11 @@ export const OutclimbGame = (props: GameProps) => {
             Caught at {hud.height.toFixed(1)}m!
           </p>
           <p className="text-outline-sm text-sm font-bold text-white">
+            {hud.cause === 'bump'
+              ? 'You bumped while it was right behind Pip.'
+              : 'Too slow: it climbed up and caught Pip.'}
+          </p>
+          <p className="text-outline-sm text-sm font-bold text-white">
             Sending your run…
           </p>
         </div>
@@ -511,6 +519,11 @@ export const OutclimbGame = (props: GameProps) => {
             <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
               The {info.name.toLowerCase()}
               {chaser === 'swarm' ? 's' : ''} got Pip at level {hud.level + 1}
+            </p>
+            <p className="mt-1 text-sm font-bold text-red-600">
+              {hud.cause === 'bump'
+                ? 'You bumped while it was right behind Pip.'
+                : 'Too slow: it climbed up and caught Pip.'}
             </p>
             <p className="text-4xl font-black text-stone-800">
               {hud.score.toFixed(1)}m
@@ -543,9 +556,15 @@ export const OutclimbGame = (props: GameProps) => {
         className="pointer-events-none absolute inset-x-0 bottom-0 p-4 pb-6 text-center"
       >
         {!playing ? null : hud.dropped === 0 && !ended ? (
-          <p className="text-outline-sm breathe text-2xl font-black text-white">
-            Tap to drop
-          </p>
+          <div className="mx-auto max-w-xs">
+            <p className="text-outline-sm breathe text-2xl font-black text-white">
+              Tap to drop
+            </p>
+            <p className="text-outline-sm mt-1 text-sm font-bold leading-snug text-white">
+              Land it clean. A bump brings the alien right behind Pip, and a
+              second bump while it’s there gets Pip. Keep stacking to pull away.
+            </p>
+          </div>
         ) : (
           <SpeedPill level={hud.level} dropped={hud.dropped} />
         )}
