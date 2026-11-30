@@ -12,12 +12,11 @@ import {
   CHASERS,
   ALIEN_INFO,
   CHASER_INFO,
-  alienLine,
   dailyConfig,
   practiceConfig,
   type Chaser,
 } from '../../shared/outclimb/daily';
-import { FEEL } from '../../shared/outclimb/tuning';
+import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { ResultCard } from '../app/ResultCard';
 import type { GameProps } from '../app/types';
 import { isMuted, setMuted, unlockAudio } from '../lib/sfx';
@@ -86,10 +85,10 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
   const pct = (v: number) => `${Math.min(100, (v / max) * 100)}%`;
   return (
     <div
-      className="pointer-events-none absolute bottom-[22%] left-2 top-[30%] w-3"
+      className="pointer-events-none absolute bottom-[24%] left-3 top-[32%] w-2"
       aria-label={`Score ${banked.toFixed(1)} metres`}
     >
-      <div className="absolute inset-0 rounded-full bg-black/25" />
+      <div className="absolute inset-0 rounded-full bg-black/30 ring-1 ring-white/20" />
       <div
         className="absolute inset-x-0 bottom-0 rounded-full bg-amber-300 transition-[height] duration-300"
         style={{ height: pct(banked) }}
@@ -100,14 +99,35 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
           className="absolute left-0 flex -translate-y-1/2 items-center"
           style={{ bottom: pct(t) }}
         >
-          <div className="h-0.5 w-4 bg-white" />
+          <div className="h-0.5 w-3 bg-white/80" />
           <span
-            className={`text-outline-sm ml-0.5 whitespace-nowrap text-[11px] font-black ${banked >= t ? 'text-amber-300' : 'text-white'}`}
+            className={`hud-glass ml-1 whitespace-nowrap px-1.5 py-px text-[10px] font-black ${banked >= t ? 'text-amber-300' : 'text-white/90'}`}
           >
-            {'⭐'.repeat(i + 1)} {Math.round(t)}m
+            {'★'.repeat(i + 1)} {Math.round(t)}m
           </span>
         </div>
       ))}
+    </div>
+  );
+};
+
+/** The rush level, and how close the next speed-up is. */
+const SpeedPill = ({ level, dropped }: { level: number; dropped: number }) => {
+  const into = dropped % SIM.rushLevelBlocks;
+  return (
+    <div className="hud-glass mx-auto inline-flex items-center gap-2 px-3 py-1.5">
+      <span className="text-sm font-black tracking-wide text-amber-300">
+        ⚡ SPEED {level + 1}
+      </span>
+      <span className="flex gap-0.5">
+        {Array.from({ length: SIM.rushLevelBlocks }, (_, i) => (
+          <span
+            key={i}
+            className={`h-2 w-2 rounded-full ${i < into ? 'bg-amber-300' : 'bg-white/25'}`}
+          />
+        ))}
+      </span>
+      <span className="text-xs font-bold text-white/70">{dropped}</span>
     </div>
   );
 };
@@ -187,11 +207,10 @@ export const OutclimbGame = (props: GameProps) => {
   const [runKey, setRunKey] = useState(0);
   const [muted, setMutedState] = useState(isMuted);
   const runRef = useMemo(() => ({ current: run }), [run]);
-  const gapText = useRef<HTMLSpanElement>(null);
   const vignette = useRef<HTMLDivElement>(null);
-  const hurry = useRef<HTMLDivElement>(null);
-  const below = useRef<HTMLDivElement>(null);
-  const belowText = useRef<HTMLSpanElement>(null);
+  const meter = useRef<HTMLDivElement>(null);
+  const meterFill = useRef<HTMLDivElement>(null);
+  const meterText = useRef<HTMLSpanElement>(null);
   const { top, bottom, insets } = useInsets();
   const playing = mode.kind === 'play';
   const official = mode.kind === 'play' && mode.official;
@@ -277,7 +296,7 @@ export const OutclimbGame = (props: GameProps) => {
   }, [run]);
 
   // The urgency layer, updated every frame without re-rendering: the gap to
-  // the chaser, the heartbeat vignette, HURRY!, and the off-screen marker.
+  // the chaser on the chase meter, and the heartbeat vignette.
   useEffect(() => {
     let raf = 0;
     const tick = () => {
@@ -294,29 +313,31 @@ export const OutclimbGame = (props: GameProps) => {
         vignette.current.style.opacity = String(
           Math.min(1, d * (0.55 + 0.45 * pulse))
         );
-      if (hurry.current)
-        hurry.current.style.display =
-          !run.tower.finished && run.danger > FEEL.hurryAt ? '' : 'none';
-      const behind = run.pip.y - run.chaserY;
-      if (below.current)
-        below.current.style.display =
-          !run.tower.finished && behind > 6 ? '' : 'none';
-      if (belowText.current)
-        belowText.current.textContent = `${behind.toFixed(1)}m`;
-      const el = gapText.current;
-      if (el) {
-        const gap = run.pip.y - run.chaserY;
-        el.textContent =
-          run.tower.outcome === 'caught'
-            ? 'caught!'
-            : `${Math.max(0, gap).toFixed(1)}m ahead of the ${info.name.toLowerCase()}${chaser === 'swarm' ? 's' : ''}`;
-        el.style.color = gap < FEEL.pipPanicGap ? '#ff6b5b' : '';
+      // The chase meter: full when the alien is at the end of its leash,
+      // red (and pulsing) once one more bump would get Pip.
+      const gap = Math.max(0, run.pip.y - run.chaserY);
+      const hot = !run.tower.finished && gap < SIM.hotGap;
+      if (meterFill.current) {
+        meterFill.current.style.width = `${Math.min(1, gap / SIM.leashGap) * 100}%`;
+        meterFill.current.style.background = hot
+          ? '#ff4d4d'
+          : gap < SIM.leashGap * 0.75
+            ? '#ffc23d'
+            : '#5ee07a';
       }
+      meter.current?.classList.toggle('meter-hot', hot);
+      if (meterText.current)
+        meterText.current.textContent =
+          run.tower.outcome === 'caught'
+            ? 'CAUGHT!'
+            : hot
+              ? 'ONE MORE BUMP!'
+              : `${gap.toFixed(1)}m`;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [run, chaser, info]);
+  }, [run]);
 
   // Desktop: space or arrow-down taps too.
   useEffect(() => {
@@ -363,25 +384,6 @@ export const OutclimbGame = (props: GameProps) => {
         style={{ opacity: 0 }}
       />
 
-      {/* The chaser is below the screen: where, and how far. */}
-      <div
-        ref={below}
-        className="pointer-events-none absolute inset-x-0 bottom-16 flex justify-center"
-        style={{ display: 'none' }}
-      >
-        <div className="chip whitespace-nowrap px-3 py-1 text-sm font-black text-stone-700">
-          ▼ {info.emoji} <span ref={belowText} />
-        </div>
-      </div>
-
-      <div
-        ref={hurry}
-        className="hurry text-outline pointer-events-none absolute inset-x-0 top-[40%] text-center text-5xl font-black text-red-500"
-        style={{ display: 'none' }}
-      >
-        HURRY!
-      </div>
-
       {playing && sting && !ended && (
         <div
           key={sting.id}
@@ -401,30 +403,49 @@ export const OutclimbGame = (props: GameProps) => {
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3 pt-9"
         style={{ visibility: playing ? 'visible' : 'hidden' }}
       >
-        <div
-          className={`chip whitespace-nowrap px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${official ? 'text-red-700' : 'text-stone-600'}`}
-        >
-          {official ? 'Official run' : 'Practice · doesn’t count'}
+        <div className="hud-glass mt-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white">
+          {official ? '● Official' : 'Practice'}
         </div>
-        <div className="text-center">
+        <div className="flex flex-col items-center">
           <div className="text-outline text-5xl font-black leading-none text-white">
             {hud.height.toFixed(1)}
             <span className="text-2xl">m</span>
           </div>
-          <div className="text-outline-sm mt-1 text-sm font-black text-white">
-            <span ref={gapText} />
+          <div
+            ref={meter}
+            className="hud-glass mt-2 flex w-44 items-center gap-2 px-2 py-1"
+          >
+            <span className="text-base leading-none">{info.emoji}</span>
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/35">
+              <div
+                ref={meterFill}
+                className="h-full rounded-full transition-[background] duration-200"
+                style={{ width: '100%', background: '#5ee07a' }}
+              />
+            </div>
           </div>
-          <div className="text-outline-sm h-6 text-xl font-black text-amber-300">
-            {hud.combo >= 2 ? `COMBO x${hud.combo}` : ''}
+          <span
+            ref={meterText}
+            className="text-outline-sm mt-1 text-xs font-black tracking-wide text-white"
+          />
+          <div className="mt-1 h-7">
+            {hud.combo >= 2 && (
+              <div
+                key={hud.combo}
+                className="pop-in rounded-full bg-amber-300 px-3 py-0.5 text-sm font-black text-stone-800 shadow-[0_3px_0_#b8770f]"
+              >
+                COMBO ×{hud.combo}
+              </div>
+            )}
           </div>
         </div>
         <button
-          className="chip pointer-events-auto whitespace-nowrap px-2.5 py-1 text-xs font-extrabold"
+          className="hud-glass pointer-events-auto flex h-10 w-10 items-center justify-center text-lg"
           onPointerDown={stop}
           onClick={toggleMute}
           aria-label={muted ? 'Unmute' : 'Mute'}
         >
-          {muted ? 'Sound off' : 'Sound on'}
+          {muted ? '🔇' : '🔊'}
         </button>
       </div>
 
@@ -487,28 +508,48 @@ export const OutclimbGame = (props: GameProps) => {
             Tap to drop
           </p>
         ) : (
-          <p className="text-outline-sm text-sm font-black text-white/90">
-            SPEED LV {hud.level + 1} · {hud.dropped} blocks
-          </p>
+          <SpeedPill level={hud.level} dropped={hud.dropped} />
         )}
       </div>
 
       {mode.kind === 'menu' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/25 p-5">
-          <div className="card sheet-in w-full max-w-sm p-5 text-center">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-stone-500">
-              Day {dailyConfig(state.dateKey).chapter} ·{' '}
-              {alienLine(dailyConfig(state.dateKey))}
+        <div className="menu-scrim absolute inset-0 flex flex-col items-center justify-end gap-4 p-5 pb-10">
+          <div className="float-y text-center">
+            <h1 className="title-logo text-6xl font-black leading-none text-white">
+              OUTCLIMB
+            </h1>
+            <p className="text-outline-sm mt-2 text-sm font-bold text-white">
+              Stack fast. Don’t get caught.
             </p>
-            <h1 className="text-4xl font-black text-stone-800">Outclimb</h1>
-            <p className="mt-1 text-sm text-stone-600">
-              {dailyConfig(state.dateKey).story}
-            </p>
-            <p className="mt-2 text-sm font-bold text-stone-700">
-              {stars
-                .map((t, i) => `${'⭐'.repeat(i + 1)} ${Math.round(t)}m`)
-                .join('   ')}
-            </p>
+          </div>
+          <div className="card sheet-in w-full max-w-sm p-4 text-center">
+            <div className="flex items-center gap-3 rounded-2xl bg-stone-800 px-3 py-2 text-left text-white">
+              <span className="text-4xl leading-none">
+                {ALIEN_INFO[dailyConfig(state.dateKey).chaser].emoji}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-extrabold uppercase tracking-widest text-white/60">
+                  Day {dailyConfig(state.dateKey).chapter} · today’s alien
+                </p>
+                <p className="text-lg font-black leading-tight">
+                  {ALIEN_INFO[dailyConfig(state.dateKey).chaser].name}
+                </p>
+                <p className="text-xs text-white/75">
+                  {ALIEN_INFO[dailyConfig(state.dateKey).chaser].blurb}
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-1.5">
+              {stars.map((t, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl bg-amber-100 py-1 text-xs font-black text-stone-700"
+                >
+                  <div className="text-amber-500">{'★'.repeat(i + 1)}</div>
+                  {Math.round(t)}m
+                </div>
+              ))}
+            </div>
             <div className="mt-4 flex flex-col gap-2">
               {canOfficial && !loggedOut && (
                 <button
@@ -545,7 +586,7 @@ export const OutclimbGame = (props: GameProps) => {
               >
                 Practice
                 <span className="block text-xs font-bold opacity-80">
-                  doesn’t count, play as much as you like
+                  unlimited · doesn’t count
                 </span>
               </button>
             </div>

@@ -46,32 +46,26 @@ export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
   );
 };
 
-/** Street, a far skyline (parallax) and alien ships. */
+/** The street, and the alien ships hovering over the city. */
 export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
-  const far = useRef<Group>(null);
   const ships = useRef<(Group | null)[]>([]);
-  const skyline = useMemo(
-    () =>
-      Array.from({ length: 26 }, (_, i) => ({
-        x: -40 + i * 3.4,
-        h: 8 + ((i * 7919) % 13) * 2.2,
-        w: 2.4 + ((i * 31) % 5) * 0.4,
-      })),
-    []
-  );
+  const lights = useRef<(Mesh | null)[]>([]);
   useFrame(({ clock }) => {
     const run = runRef.current;
     const t = clock.elapsedTime;
-    // The skyline drifts with the camera, slower: it's far away.
-    if (far.current) far.current.position.set(0, run.camY * 0.5 - 8, 0);
     ships.current.forEach((g, i) => {
       if (!g) return;
       g.position.set(
-        (i - 1) * 9 + Math.sin(t * 0.3 + i) * 2,
-        run.camY + 6 + i * 1.5 + Math.sin(t * 0.8 + i * 2) * 0.4,
-        -22 - i * 4
+        (i - 1) * 10 + Math.sin(t * 0.3 + i) * 2.5,
+        run.camY + 7 + i * 1.8 + Math.sin(t * 0.8 + i * 2) * 0.4,
+        -24 - i * 5
       );
       g.rotation.z = Math.sin(t * 0.6 + i) * 0.08;
+      g.rotation.y = t * 0.4;
+    });
+    // Rim lights chase round each hull.
+    lights.current.forEach((m, k) => {
+      if (m) m.scale.setScalar(0.6 + 0.6 * Math.max(0, Math.sin(t * 6 - k)));
     });
   });
   return (
@@ -80,14 +74,6 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
         <boxGeometry args={[400, 0.5, 40]} />
         <meshStandardMaterial color={STREET} flatShading />
       </mesh>
-      <group ref={far}>
-        {skyline.map((s, i) => (
-          <mesh key={i} position={[s.x, s.h / 2, -30]}>
-            <boxGeometry args={[s.w, s.h, 2]} />
-            <meshStandardMaterial color="#6b6f8c" transparent opacity={0.55} />
-          </mesh>
-        ))}
-      </group>
       {[0, 1, 2].map((i) => (
         <group
           key={i}
@@ -95,29 +81,54 @@ export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
             ships.current[i] = g;
           }}
         >
-          <mesh scale={[1, 0.22, 1]}>
-            <sphereGeometry args={[2.2, 16, 8]} />
+          <mesh scale={[1, 0.24, 1]}>
+            <sphereGeometry args={[2.2, 24, 10]} />
             <meshStandardMaterial
-              color="#3d3a4f"
-              metalness={0.6}
-              roughness={0.3}
+              color="#d9deec"
+              metalness={0.15}
+              roughness={0.35}
             />
           </mesh>
-          <mesh position={[0, 0.35, 0]}>
+          <mesh position={[0, -0.25, 0]} scale={[1, 0.2, 1]}>
+            <sphereGeometry args={[1.3, 16, 8]} />
+            <meshStandardMaterial color="#6b7090" roughness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.38, 0]}>
             <sphereGeometry
-              args={[0.8, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
+              args={[0.85, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
             />
             <meshStandardMaterial
               color="#9cffd6"
               emissive="#4dffb0"
-              emissiveIntensity={0.7}
+              emissiveIntensity={0.9}
               transparent
-              opacity={0.8}
+              opacity={0.85}
             />
           </mesh>
-          <mesh position={[0, -0.6, 0]} rotation={[0, 0, 0]}>
-            <coneGeometry args={[1.4, 3, 12, 1, true]} />
-            <meshBasicMaterial color="#b6ffe0" transparent opacity={0.12} />
+          {Array.from({ length: 8 }, (_, k) => (
+            <mesh
+              key={k}
+              ref={(m) => {
+                lights.current[i * 8 + k] = m;
+              }}
+              position={[
+                Math.cos((k / 8) * Math.PI * 2) * 2.05,
+                0,
+                Math.sin((k / 8) * Math.PI * 2) * 2.05,
+              ]}
+            >
+              <sphereGeometry args={[0.12, 6, 4]} />
+              <meshBasicMaterial color="#ffe36b" fog={false} />
+            </mesh>
+          ))}
+          <mesh position={[0, -1.7, 0]}>
+            <coneGeometry args={[1.5, 3, 16, 1, true]} />
+            <meshBasicMaterial
+              color="#b6ffe0"
+              transparent
+              opacity={0.1}
+              depthWrite={false}
+            />
           </mesh>
         </group>
       ))}

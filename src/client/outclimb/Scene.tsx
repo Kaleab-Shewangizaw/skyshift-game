@@ -1,13 +1,19 @@
 import { Canvas, useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
-import type { Group, Mesh, PerspectiveCamera } from 'three';
+import { useMemo, useRef } from 'react';
+import {
+  CanvasTexture,
+  RepeatWrapping,
+  type Group,
+  type Mesh,
+  type PerspectiveCamera,
+} from 'three';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
-import { LOOKS } from './looks';
 import { Pip } from './Pip';
 import { Backdrop, Bolts, BuildingBody } from './City';
 import type { BuildingInfo, PieceInfo, Run } from './run';
+import { Sky } from './Sky';
 
 const FOV = 40;
 /** Depth of the pieces toward the camera. */
@@ -15,12 +21,12 @@ const DEPTH = 1.4;
 const DUST_POOL = 60;
 
 const PALETTE = [
-  '#f2a541',
-  '#e2574c',
-  '#4f9dde',
-  '#5cb85c',
-  '#f0d04a',
-  '#b07cd8',
+  '#ff9f43',
+  '#ee5a5a',
+  '#4ea8f5',
+  '#4fc27a',
+  '#ffd23f',
+  '#a77be8',
 ];
 const pieceColor = (index: number) => PALETTE[index % PALETTE.length]!;
 
@@ -86,20 +92,70 @@ const CameraRig = ({
   return null;
 };
 
-/** A block whose origin is its bottom centre, so squash keeps it grounded. */
+/** Window columns across a block's front, as fractions of its width. */
+const WINDOWS = [-0.3, 0, 0.3];
+
+/**
+ * A block (one apartment floor) whose origin is its bottom centre, so
+ * squash keeps it grounded: walls, a lighter roof edge, lit windows.
+ */
 const Block = ({ w, h, color }: { w: number; h: number; color: string }) => (
   <group>
     <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
       <boxGeometry args={[w, h, DEPTH]} />
-      <meshStandardMaterial color={color} flatShading />
+      <meshStandardMaterial color={color} roughness={0.7} flatShading />
     </mesh>
-    {/* A darker band so stacked blocks read as separate pieces. */}
-    <mesh position={[0, 0.06, 0]}>
-      <boxGeometry args={[w + 0.02, 0.12, DEPTH + 0.02]} />
-      <meshStandardMaterial color="#3b2a1a" transparent opacity={0.25} />
+    {/* Roof edge, so stacked floors read as separate pieces. */}
+    <mesh position={[0, h - 0.05, 0]}>
+      <boxGeometry args={[w + 0.06, 0.1, DEPTH + 0.06]} />
+      <meshStandardMaterial color="#fff6e6" roughness={0.6} />
     </mesh>
+    <mesh position={[0, 0.03, 0]}>
+      <boxGeometry args={[w + 0.02, 0.06, DEPTH + 0.02]} />
+      <meshStandardMaterial color="#2d2140" transparent opacity={0.35} />
+    </mesh>
+    {WINDOWS.map((f) => (
+      <group key={f} position={[f * w, h * 0.48, DEPTH / 2 + 0.01]}>
+        <mesh>
+          <boxGeometry args={[0.42, 0.38, 0.02]} />
+          <meshStandardMaterial color="#fff6e6" />
+        </mesh>
+        <mesh position={[0, 0, 0.012]}>
+          <planeGeometry args={[0.32, 0.28]} />
+          <meshStandardMaterial
+            color="#ffe8a3"
+            emissive="#ffcf5c"
+            emissiveIntensity={0.55}
+          />
+        </mesh>
+      </group>
+    ))}
   </group>
 );
+
+/** A see-through lattice, drawn once, for the crane's mast and jib. */
+const useTruss = (repeatX: number) =>
+  useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const g = c.getContext('2d');
+    if (g) {
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 7;
+      g.strokeRect(3, 3, 58, 58);
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(0, 64);
+      g.lineTo(64, 0);
+      g.stroke();
+    }
+    const t = new CanvasTexture(c);
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.repeat.set(repeatX, 1);
+    return t;
+  }, [repeatX]);
 
 /** One dropped piece: falling, placed (with squash and sway), or toppling. */
 const PieceView = ({
@@ -160,6 +216,9 @@ const Crane = ({
   const rope = useRef<Mesh>(null);
   const hook = useRef<Group>(null);
   const hanging = useRef<Group>(null);
+  const jibW = FEEL.viewWidth + 4;
+  const mastTex = useTruss(1);
+  const jibTex = useTruss(jibW / 0.5);
   useFrame(() => {
     const run = runRef.current;
     const h = run.hook();
@@ -168,6 +227,7 @@ const Crane = ({
       const top = h.pivotY + 0.6;
       mast.current.scale.y = top + 3;
       mast.current.position.set(mastX, (top - 3) / 2, -1.5);
+      mastTex.repeat.set(1, (top + 3) / 0.6);
     }
     jib.current?.position.set(0, h.pivotY + 0.25, 0);
     if (rope.current) {
@@ -189,17 +249,32 @@ const Crane = ({
   return (
     <group>
       <mesh ref={mast}>
-        <boxGeometry args={[0.5, 1, 0.5]} />
-        <meshStandardMaterial color="#e8b031" flatShading />
+        <boxGeometry args={[0.6, 1, 0.6]} />
+        <meshStandardMaterial
+          color="#ffc23d"
+          map={mastTex}
+          alphaTest={0.5}
+          transparent
+          metalness={0.2}
+          roughness={0.5}
+        />
       </mesh>
       <group ref={jib}>
         <mesh position={[-1.5, 0, -0.2]}>
-          <boxGeometry args={[FEEL.viewWidth + 4, 0.35, 0.35]} />
-          <meshStandardMaterial color="#e8b031" flatShading />
+          <boxGeometry args={[jibW, 0.5, 0.5]} />
+          <meshStandardMaterial
+            color="#ffc23d"
+            map={jibTex}
+            alphaTest={0.5}
+            transparent
+            metalness={0.2}
+            roughness={0.5}
+          />
         </mesh>
-        <mesh position={[0, -0.25, 0]}>
-          <boxGeometry args={[0.6, 0.3, 0.6]} />
-          <meshStandardMaterial color="#3b3b3b" flatShading />
+        {/* The trolley the rope hangs from. */}
+        <mesh position={[0, -0.32, 0]}>
+          <boxGeometry args={[0.7, 0.26, 0.7]} />
+          <meshStandardMaterial color="#2f3446" metalness={0.4} />
         </mesh>
       </group>
       <mesh ref={rope}>
@@ -208,8 +283,8 @@ const Crane = ({
       </mesh>
       <group ref={hook}>
         <mesh position={[0, -0.12, 0]}>
-          <boxGeometry args={[0.3, 0.24, 0.3]} />
-          <meshStandardMaterial color="#555" flatShading />
+          <boxGeometry args={[0.34, 0.24, 0.34]} />
+          <meshStandardMaterial color="#e2574c" metalness={0.3} />
         </mesh>
       </group>
       <group ref={hanging}>
@@ -294,16 +369,19 @@ export const Scene = ({
     camera={{ fov: FOV, position: [0, 3, 20], near: 0.1, far: 300 }}
     style={{ touchAction: 'none' }}
   >
-    <color attach="background" args={[LOOKS[chaser].sky]} />
-    <hemisphereLight args={['#fff4e6', '#5d6470', 1.2]} />
+    <hemisphereLight args={['#fff1e0', '#4b4868', 1.25]} />
     <directionalLight
       position={[6, 14, 10]}
-      intensity={1.7}
+      intensity={1.6}
+      color="#fff0dc"
       castShadow
       shadow-mapSize={[1024, 1024]}
     />
+    {/* A cool rim light from behind, to lift shapes off the sky. */}
+    <directionalLight position={[-8, 6, -10]} intensity={0.9} color="#9fb6ff" />
     <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
+    <Sky runRef={runRef} chaser={chaser} />
     <Backdrop runRef={runRef} />
     <BuildingBody key={runKey} b={building} />
     <ChaserView runRef={runRef} kind={chaser} />

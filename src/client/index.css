@@ -384,3 +384,52 @@ button {
     transform: translateX(4px) rotate(2deg) scale(0.98);
   }
 }
+
+/* ---- In-game HUD: frosted glass over the scene ---- */
+.hud-glass {
+  background: rgb(20 16 40 / 0.42);
+  border: 1.5px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.4);
+}
+.meter-hot {
+  border-color: #ff6b6b;
+  animation: meter-hot 0.5s ease-in-out infinite;
+}
+@keyframes meter-hot {
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 18px 2px rgb(255 77 77 / 0.65);
+  }
+}
+
+/* ---- Start menu ---- */
+.menu-scrim {
+  background: linear-gradient(
+    180deg,
+    rgb(20 14 40 / 0) 0%,
+    rgb(20 14 40 / 0.15) 40%,
+    rgb(20 14 40 / 0.6) 100%
+  );
+}
+.title-logo {
+  letter-spacing: 0.02em;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 6px #2d2140;
+  background: linear-gradient(180deg, #fff6c9 0%, #ffc23d 55%, #ff8a3d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 0 #2d2140);
+}
+/* Floats gently, like it weighs nothing. */
+.float-y {
+  animation: float-y 3.2s ease-in-out infinite;
+}
+@keyframes float-y {
+  50% {
+    transform: translateY(-8px);
+  }
+}
