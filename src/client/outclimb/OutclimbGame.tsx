@@ -29,6 +29,7 @@ import {
   type RunListeners,
 } from './run';
 import { Scene } from './Scene';
+import { CATCH_S, catchDark } from './catchScene';
 import logoUrl from '../assets/logo.png?inline';
 import {
   CheckIcon,
@@ -168,6 +169,12 @@ const SpeedPill = ({ level, dropped }: { level: number; dropped: number }) => {
 };
 
 const PopText = ({ pop }: { pop: Pop }) => {
+  if (pop.kind === 'caught')
+    return (
+      <div className="stamp-in text-outline text-center text-6xl font-black leading-none text-red-500">
+        {pop.word}
+      </div>
+    );
   if (pop.kind === 'perfect') {
     const scale = 1 + FEEL.popGrowPerCombo * (pop.combo - 1);
     const color = POP_COLORS[Math.min(pop.combo - 1, POP_COLORS.length - 1)];
@@ -252,6 +259,10 @@ export const OutclimbGame = (props: GameProps) => {
   const playing = mode.kind === 'play';
   const official = mode.kind === 'play' && mode.official;
   const ended = hud.outcome !== 'running';
+  /** The end card waits for the catch scene to play out (see the tick). */
+  const [endShown, setEndShown] = useState(false);
+  const flash = useRef<HTMLDivElement>(null);
+  const dark = useRef<HTMLDivElement>(null);
   const chaser = run.chaser;
   const info = CHASER_INFO[chaser];
   const canOfficial = state.isToday && !state.attempt;
@@ -282,7 +293,13 @@ export const OutclimbGame = (props: GameProps) => {
         if (res.state) onState(res.state);
         if (!res.ok) setNote(res.reason);
         // Let the ending play out before the result card.
-        setTimeout(() => setMode({ kind: 'result' }), 1400);
+        // Let the catch scene play out before the result card.
+        const go = () => {
+          const t = r.catchT;
+          if (t === null || t >= CATCH_S + 0.5) setMode({ kind: 'result' });
+          else setTimeout(go, 150);
+        };
+        go();
       });
   };
 
@@ -307,6 +324,7 @@ export const OutclimbGame = (props: GameProps) => {
     setRun(next);
     setPieces([]);
     setPop(null);
+    setEndShown(false);
     setHud(EMPTY_HUD);
     setRunKey((k) => k + 1);
     setMode({ kind: 'play', official: asOfficial });
@@ -318,10 +336,8 @@ export const OutclimbGame = (props: GameProps) => {
     if (!playing) return;
     unlockAudio();
     if (ended) {
-      if (official) return;
-      // A beat before a tap can restart, so a late tap doesn't skip the result.
-      const at = run.endedAt;
-      if (at !== null && performance.now() - at > 900) start(false);
+      // Let the catch scene play; once the card is up, a tap goes again.
+      if (!official && endShown) start(false);
       return;
     }
     run.drop();
@@ -350,6 +366,25 @@ export const OutclimbGame = (props: GameProps) => {
         vignette.current.style.opacity = String(
           Math.min(1, d * (0.55 + 0.45 * pulse))
         );
+      // A red jolt on a bump; a white flash when it grabs Pip; and the
+      // Stalker turns the lights out.
+      if (flash.current) {
+        const bump = Math.exp(-(run.realTime - run.bumpRealAt) * 5) * 0.55;
+        const grab = Math.exp(-(run.realTime - run.flashRealAt) * 6) * 0.85;
+        flash.current.style.opacity = String(Math.max(bump, grab));
+        flash.current.style.background =
+          grab > bump
+            ? '#ffffff'
+            : 'radial-gradient(circle, rgb(255 60 60 / 0.15) 30%, rgb(220 20 40 / 0.85) 100%)';
+      }
+      // The end card comes up once the catch scene is over.
+      if (run.catchT !== null && run.catchT >= CATCH_S) setEndShown(true);
+      if (dark.current) {
+        const ct = run.catchT;
+        dark.current.style.opacity = String(
+          ct === null ? 0 : catchDark(run.chaser, ct)
+        );
+      }
       // The chase meter: full when the alien is at the end of its leash,
       // red (and pulsing) once one more bump would get Pip.
       // The real gap (the sim's), not the eased drawing of it.
@@ -417,6 +452,17 @@ export const OutclimbGame = (props: GameProps) => {
           insetBottom={insets.bottom}
         />
       </div>
+
+      <div
+        ref={dark}
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_60%_70%,rgb(10_6_20/0.55)_0%,rgb(4_2_10)_70%)]"
+        style={{ opacity: 0 }}
+      />
+      <div
+        ref={flash}
+        className="pointer-events-none absolute inset-0"
+        style={{ opacity: 0 }}
+      />
 
       {/* Danger: a red vignette that thumps with the heartbeat. */}
       <div
@@ -491,12 +537,14 @@ export const OutclimbGame = (props: GameProps) => {
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">
-        {pop && !ended && <PopText key={pop.id} pop={pop} />}
+        {pop && (!ended || pop.kind === 'caught') && (
+          <PopText key={pop.id} pop={pop} />
+        )}
       </div>
 
       {playing && stars.length === 3 && <StarMeter hud={hud} stars={stars} />}
 
-      {playing && ended && official && (
+      {playing && ended && endShown && official && (
         <div className="pointer-events-none absolute inset-x-0 top-[30%] text-center">
           <p className="text-outline text-3xl font-black text-white">
             Caught at {hud.height.toFixed(1)}m!
@@ -512,7 +560,7 @@ export const OutclimbGame = (props: GameProps) => {
         </div>
       )}
 
-      {playing && ended && !official && (
+      {playing && ended && endShown && !official && (
         <div className="pointer-events-none absolute inset-x-0 top-[36%] flex justify-center px-6">
           <div className="card sheet-in relative w-full max-w-xs p-4 pt-12 text-center">
             <PipCaughtPortrait className="absolute -top-12 left-1/2 h-24 w-24 -translate-x-1/2" />

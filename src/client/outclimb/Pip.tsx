@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useLayoutEffect, useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { Run } from './run';
+import { pipCatch } from './catchScene';
 import { toonify } from './toon';
 
 // Pip, drawn to match the key art (assets/pip.png): a chibi climber with a
@@ -90,6 +91,19 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
 
     const shake = p.panic && s !== 'caught' ? Math.sin(now * 55) * 0.02 : 0;
     r.position.set(p.x + shake, p.feet, p.z);
+    // Caught: the alien's catch scene moves Pip (grabbed, swallowed...).
+    const ct = run.catchT;
+    if (s === 'caught' && ct !== null && run.catchAnchor) {
+      const pose = pipCatch(run.chaser, ct, run.catchAnchor);
+      r.position.set(pose.x + shake, pose.feet, pose.z);
+      r.rotation.z = pose.rot;
+      r.scale.setScalar(pose.scale);
+      r.visible = pose.visible;
+    } else {
+      r.rotation.z = 0;
+      r.scale.setScalar(1);
+      r.visible = true;
+    }
     // On the side Pip faces the wall (to the left); on top, the camera,
     // turned a little toward the hook.
     const sideTurn = -0.75;

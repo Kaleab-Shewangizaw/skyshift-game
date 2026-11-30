@@ -50,6 +50,7 @@ const CameraRig = ({
   insetBottom: number;
 }) => {
   const zoom = useRef(1);
+  const focus = useRef(0);
   useFrame(({ camera, size, clock }, dt) => {
     if (!('isPerspectiveCamera' in camera)) return;
     const cam: PerspectiveCamera = camera;
@@ -62,8 +63,14 @@ const CameraRig = ({
     const tan = Math.tan(((FOV / 2) * Math.PI) / 180);
     // A slight push-in during slow-mo.
     // Pushes in during slow-mo, and as the chaser closes in.
-    const target =
-      (run.timeScale < 0.9 ? 0.92 : 1) * (1 - FEEL.dangerZoom * run.danger);
+    // A punch-in on every bump; a close-up on Pip when it's caught.
+    const punch = Math.exp(-(run.realTime - run.bumpRealAt) * 7) * 0.14;
+    const caught = run.catchFocus();
+    const target = caught
+      ? 0.58
+      : (run.timeScale < 0.9 ? 0.92 : 1) *
+        (1 - FEEL.dangerZoom * run.danger) *
+        (1 - punch);
     zoom.current += (target - zoom.current) * Math.min(1, dt * 5);
     const dist = (fullH / 2 / tan) * zoom.current;
     const t = clock.elapsedTime;
@@ -73,8 +80,14 @@ const CameraRig = ({
     const sy = Math.cos(t * 53) * s * 0.7;
     // Centre the free area between the HUD bars.
     const shift = ((insetBottom - insetTop) / 2 / size.height) * fullH;
-    cam.position.set(run.camX + sx, run.camY + sy - shift, dist);
-    cam.lookAt(run.camX + sx * 0.5, run.camY - shift, 0);
+    // Slide the view over to Pip during the catch scene.
+    focus.current += ((caught ? 1 : 0) - focus.current) * Math.min(1, dt * 4);
+    const f = focus.current;
+    const cx = run.camX + ((caught?.x ?? run.camX) - run.camX) * f;
+    const cy =
+      run.camY - shift + ((caught?.y ?? run.camY) - (run.camY - shift)) * f;
+    cam.position.set(cx + sx, cy + sy, dist);
+    cam.lookAt(cx + sx * 0.5, cy, 0);
     if (cam.fov !== FOV) {
       cam.fov = FOV;
       cam.updateProjectionMatrix();

@@ -3,6 +3,7 @@ import { Tower, type DropEvent, type Outcome } from '../../shared/outclimb/sim';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { sfx } from '../lib/sfx';
 import { junkKind, standOn } from './junkKinds';
+import { CATCH_WORD, GRAB_S, pipCatch, type CatchAnchor } from './catchScene';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
@@ -132,7 +133,8 @@ export type Pop =
   | { id: number; kind: 'miss'; warn: boolean }
   | { id: number; kind: 'topple'; count: number; warn: boolean }
   | { id: number; kind: 'speed'; level: number }
-  | { id: number; kind: 'bump'; warn: boolean };
+  | { id: number; kind: 'bump'; warn: boolean }
+  | { id: number; kind: 'caught'; word: string };
 
 /** Why the alien got Pip: a bump while it was right behind, or too slow. */
 export type EndCause = 'bump' | 'slow';
@@ -229,6 +231,13 @@ export class Run {
   private growlIn = 3;
   /** performance.now() when the run ended, or null while it's running. */
   endedAt: number | null = null;
+  /** Run time Pip was caught, and where everyone was (the catch scene). */
+  caughtAt: number | null = null;
+  catchAnchor: CatchAnchor | null = null;
+  private grabbed = false;
+  /** realTime of the last bump and of the catch's grab (screen flashes). */
+  bumpRealAt = -10;
+  flashRealAt = -10;
   private readonly on: RunListeners;
 
   constructor(config: DayConfig, on: RunListeners) {
@@ -469,6 +478,7 @@ export class Run {
     this.shake *= Math.exp(-realDt * FEEL.shakeDecay);
 
     this.updatePip(dt);
+    this.updateCatch();
     this.updateUrgency(realDt);
 
     // The alien caught Pip (it can happen between taps).
@@ -692,8 +702,7 @@ export class Run {
         break;
       }
       case 'caught':
-        // Grabbed: dragged down a little.
-        p.feet = p.fromFeet - Math.min(0.6, t * 0.5);
+        // The catch scene moves Pip (see catchScene.ts).
         break;
     }
     // Pip's height in the chase: the top Pip is on (or falling to).
@@ -739,6 +748,13 @@ export class Run {
     const e = p.event;
     p.fallT = p.fallDur;
     if (e.gain > 0) this.lunge(e.gain);
+    // A bump while the run goes on: a jolt you feel (flash, punch, slow-mo).
+    if (e.bump && e.outcome === 'running') {
+      this.bumpRealAt = this.realTime;
+      this.shake += 0.45;
+      this.slowMoLeft = Math.max(this.slowMoLeft, 240);
+      sfx.thud(1);
+    }
     if (e.result === 'miss') {
       p.state = 'missed';
       const dir = Math.sign(e.offset) || 1;
@@ -837,9 +853,48 @@ export class Run {
     p.state = 'caught';
     p.since = this.time;
     p.fromFeet = p.feet;
+    // Freeze where everyone is: the catch scene plays from here.
+    this.caughtAt = this.time;
+    this.catchAnchor = {
+      pipX: p.x,
+      pipFeet: p.feet,
+      pipZ: p.z,
+      alienX: this.faceAt(this.chaserY - 1.0, 1) + 0.3,
+      alienY: this.chaserY - 1.35,
+    };
     sfx.caught();
     this.shake += 0.4;
     this.emitHud();
+  }
+
+  /** Seconds into the catch scene (run time), or null if not caught. */
+  get catchT(): number | null {
+    return this.caughtAt === null ? null : this.time - this.caughtAt;
+  }
+
+  /** Where the camera looks during the catch scene: at Pip. */
+  catchFocus(): { x: number; y: number } | null {
+    const t = this.catchT;
+    if (t === null || !this.catchAnchor) return null;
+    const pose = pipCatch(this.chaser, Math.min(t, 1.3), this.catchAnchor);
+    return { x: pose.x, y: pose.feet + 0.6 };
+  }
+
+  /** The grab: flash, roar, slow motion and the stamped word. */
+  private updateCatch() {
+    const t = this.catchT;
+    if (t === null || this.grabbed || t < GRAB_S) return;
+    this.grabbed = true;
+    this.flashRealAt = this.realTime;
+    this.shake += 0.6;
+    this.slowMoLeft = 420;
+    sfx.growl(this.chaser);
+    sfx.crash(2);
+    this.pop({
+      id: ++this.popId,
+      kind: 'caught',
+      word: CATCH_WORD[this.chaser],
+    });
   }
 
   /** Lost blocks: the alien jumps closer now. */

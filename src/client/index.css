@@ -425,3 +425,29 @@ button {
     transform: translateY(-8px);
   }
 }
+
+/* The word stamped on screen when an alien gets Pip. */
+.stamp-in {
+  animation: stamp-in 1.9s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes stamp-in {
+  from {
+    transform: scale(2.6) rotate(-14deg);
+    opacity: 0;
+  }
+  15% {
+    transform: scale(0.92) rotate(-6deg);
+    opacity: 1;
+  }
+  22% {
+    transform: scale(1) rotate(-8deg);
+  }
+  80% {
+    transform: scale(1.04) rotate(-8deg);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.1) rotate(-8deg);
+    opacity: 0;
+  }
+}
