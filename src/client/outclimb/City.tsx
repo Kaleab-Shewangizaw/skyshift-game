@@ -9,7 +9,7 @@ import {
 } from 'three';
 import facadeUrl from '../assets/tex-building.jpg?inline';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
-import { BUILDING_LOOKS, STREET } from './looks';
+import { BUILDING_LOOKS, GROUND, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';
 import { toonify } from './toon';
 
@@ -17,7 +17,6 @@ import { toonify } from './toon';
 // distant skyline and the invaders' ships.
 
 const DEPTH = 1.4;
-const GROUND = -12;
 
 /** The building under the tower: from the street up to its roof. */
 export const BuildingBody = ({ b }: { b: BuildingInfo }) => {

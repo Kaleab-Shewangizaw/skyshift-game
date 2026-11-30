@@ -27,3 +27,6 @@ export const BUILDING_LOOKS = [
 ] as const;
 
 export const STREET = '#3a3270';
+
+/** Street level (the roof the pile starts on is 0), metres. */
+export const GROUND = -12;

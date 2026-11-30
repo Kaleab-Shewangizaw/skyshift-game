@@ -14,6 +14,7 @@ import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
 import { Pip } from './Pip';
 import { Backdrop, Bolts, BuildingBody } from './City';
+import { GROUND } from './looks';
 import type { BuildingInfo, PieceInfo, Run } from './run';
 import { Junk } from './Junk';
 import { junkKind } from './junkKinds';
@@ -229,6 +230,7 @@ const Crane = ({
   const root = useRef<Group>(null);
   const mast = useRef<(Group | null)[]>([]);
   const top = useRef<Group>(null);
+  const footing = useRef<Group>(null);
   const rope = useRef<Mesh>(null);
   const hook = useRef<Group>(null);
   const hanging = useRef<Group>(null);
@@ -240,14 +242,17 @@ const Crane = ({
     const run = runRef.current;
     const h = run.hook();
     const cabY = h.pivotY - CAB_DROP;
-    // Only the mast sections near the camera, up to the cab.
-    const base = Math.floor((run.camY - 16) / SEG) * SEG;
+    // The mast runs from its footing on the street all the way up to the
+    // cab; only the sections near the camera are drawn.
+    const base =
+      GROUND + Math.max(0, Math.floor((run.camY - 16 - GROUND) / SEG)) * SEG;
     mast.current.forEach((g, i) => {
       if (!g) return;
       const y = base + i * SEG;
-      g.visible = y + SEG <= cabY && y >= -2;
+      g.visible = y + SEG <= cabY && y >= GROUND;
       g.position.set(h.pivotX + MAST_X, y, -0.6);
     });
+    footing.current?.position.set(h.pivotX + MAST_X, GROUND + 0.3, -0.6);
     top.current?.position.set(h.pivotX + MAST_X, cabY, -0.6);
     if (rope.current) {
       const dx = h.x - h.pivotX;
@@ -281,7 +286,22 @@ const Crane = ({
           <MastSection />
         </group>
       ))}
+      {/* The mast's concrete footing on the street */}
+      <group ref={footing}>
+        <mesh>
+          <boxGeometry args={[1.5, 0.6, 1.5]} />
+          <meshStandardMaterial color="#8f88b0" />
+        </mesh>
+        <mesh position={[0, 0.38, 0]}>
+          <boxGeometry args={[0.9, 0.16, 0.9]} />
+          <meshStandardMaterial color="#6f6890" />
+        </mesh>
+      </group>
       <group ref={top}>
+        {/* A mast stub under the cab, bridging down to the sections */}
+        <Bar a={[-0.3, -SEG - 0.1]} b={[-0.3, 0.5]} r={0.08} />
+        <Bar a={[0.3, -SEG - 0.1]} b={[0.3, 0.5]} r={0.08} />
+        <Bar a={[-0.3, -SEG - 0.1]} b={[0.3, 0.5]} />
         {/* Cab */}
         <mesh position={[0.25, 0.1, 0.5]}>
           <boxGeometry args={[1.0, 0.85, 0.9]} />

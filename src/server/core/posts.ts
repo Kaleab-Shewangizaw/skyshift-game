@@ -43,6 +43,11 @@ export const ensureDailyPost = async (
       textFallback: {
         text: `${GAME_NAMES[game]}: open this post on new Reddit or the app to play.`,
       },
+      // The cover's sky colour, shown before the view loads.
+      styles: {
+        backgroundColor: '#7a6ee0ff',
+        backgroundColorDark: '#2b2140ff',
+      },
     });
     await redis.set(key, post.id, { expiration });
     return { created: true, postId: post.id };
