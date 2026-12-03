@@ -71,7 +71,6 @@ const EMPTY_HUD: Hud = {
   level: 0,
   cause: null,
   lives: 0,
-  toLife: 0,
 };
 
 /** Local play mode only: ?chaser=bats picks the chaser. */
@@ -208,32 +207,18 @@ const StarMeter = ({
   );
 };
 
-/**
- * Lives held, and progress toward the next one: SIM.lifeEvery dots that fill
- * with each PERFECT in a row.
- */
-const LivesPill = ({ lives, toLife }: { lives: number; toLife: number }) => (
-  <div
-    className="hud-glass flex flex-col items-start gap-1 px-2 py-1"
-    aria-label={`${lives} lives; ${toLife} of ${SIM.lifeEvery} PERFECTs toward the next`}
-  >
-    <div className="flex gap-0.5">
-      {Array.from({ length: SIM.maxLives }, (_, i) => (
-        <HeartIcon key={i} size={16} empty={i >= lives} />
+/** One heart per life held; nothing until the first is earned. */
+const LivesPill = ({ lives }: { lives: number }) =>
+  lives > 0 ? (
+    <div
+      className="hud-glass flex gap-0.5 px-2 py-1"
+      aria-label={`${lives} ${lives === 1 ? 'life' : 'lives'}`}
+    >
+      {Array.from({ length: lives }, (_, i) => (
+        <HeartIcon key={i} size={18} className="pop-in" />
       ))}
     </div>
-    {lives < SIM.maxLives && (
-      <div className="flex gap-1">
-        {Array.from({ length: SIM.lifeEvery }, (_, i) => (
-          <div
-            key={i}
-            className={`h-1.5 w-2.5 rounded-full ${i < toLife ? 'bg-pink-400' : 'bg-white/25'}`}
-          />
-        ))}
-      </div>
-    )}
-  </div>
-);
+  ) : null;
 
 const HOW_TO_KEY = 'outclimb:howto-seen';
 
@@ -713,7 +698,7 @@ export const OutclimbGame = (props: GameProps) => {
           <div className="hud-glass mt-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white">
             {official ? '● Official' : 'Practice'}
           </div>
-          <LivesPill lives={hud.lives} toLife={hud.toLife} />
+          <LivesPill lives={hud.lives} />
         </div>
         <div className="flex flex-col items-center">
           <div className="text-outline text-5xl font-black leading-none text-white">

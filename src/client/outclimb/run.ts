@@ -157,8 +157,6 @@ export type Hud = {
   cause: EndCause | null;
   /** Lives held: each one saves Pip once. */
   lives: number;
-  /** PERFECTs in a row toward the next life (0..SIM.lifeEvery-1). */
-  toLife: number;
 };
 
 /**
@@ -1057,7 +1055,6 @@ export class Run {
       level: t.level,
       cause: this.cause(),
       lives: t.lives,
-      toLife: t.combo % SIM.lifeEvery,
     };
   }
 
