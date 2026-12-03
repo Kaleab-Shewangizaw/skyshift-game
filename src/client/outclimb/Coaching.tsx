@@ -241,6 +241,10 @@ export const HowToStack = ({ onClose }: { onClose: () => void }) => {
             locked solid.
           </li>
           <li>
+            <b>{SIM.lifeEvery} PERFECTs in a row earn a life</b> (up to{' '}
+            {SIM.maxLives}). When the alien gets Pip, Pip kicks it away instead.
+          </li>
+          <li>
             A miss, a topple or a very sloppy drop is a <b>bump</b>: the alien
             jumps right behind Pip. Bump again while it’s there and it has Pip.
           </li>

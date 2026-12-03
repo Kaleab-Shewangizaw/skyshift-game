@@ -235,6 +235,8 @@ void test('the rush: the alien speeds up a level every few blocks, for good', ()
 
 const gloop = () => new Tower(makeConfig(1234, 'gloop'));
 const GLOOP = SIM.chasers.gloop.rate;
+/** The catch check's grid, ms. */
+const GRID_MS = 10;
 
 void test('the gloop climbs steadily from its start', () => {
   const tower = gloop();
@@ -455,8 +457,9 @@ void test('balance: everyone gets caught in the end, even a 95% player', () => {
   for (const d of [...MONDAYS, ...SUNDAYS]) {
     const r = playBot(dailyConfig(d), 0.95, 1);
     assert.equal(r.outcome, 'caught', d);
-    // ...within a few minutes: a rush, not a marathon.
-    assert.ok((r.endT ?? Infinity) < 4 * 60_000, d);
+    // ...within a few minutes (lives stretch a strong run): a rush, not a
+    // marathon.
+    assert.ok((r.endT ?? Infinity) < 8 * 60_000, d);
   }
 });
 
@@ -513,4 +516,80 @@ void test('a grapple burst every few combo steps knocks the alien further back',
   assert.equal(burst.knock, perfectKnock(SIM.grappleEvery) + SIM.grappleBurstM);
   assert.ok(!events[SIM.grappleEvery]!.grapple);
   assert.ok(events.slice(0, SIM.grappleEvery - 1).every((e) => !e.grapple));
+});
+
+// --- Lives ---
+
+/** A sloppy drop (a bump) on one side of the top piece. */
+const sloppy = (tower: Tower, dir = 1) =>
+  dropAt(tower, (tower.stack.at(-1)?.x ?? 0) + dir * SLOPPY);
+
+/** Drop PERFECTs until `n` have landed in a row. */
+const perfects = (tower: Tower, n: number) =>
+  Array.from({ length: n }, () => dropAt(tower, tower.stack.at(-1)?.x ?? 0));
+
+void test('every few PERFECTs in a row earn a life, up to the most Pip can hold', () => {
+  const tower = gloop();
+  const events = perfects(tower, SIM.lifeEvery * (SIM.maxLives + 1));
+  events.forEach((e, i) => {
+    const n = i + 1;
+    const earns = n % SIM.lifeEvery === 0 && n / SIM.lifeEvery <= SIM.maxLives;
+    assert.equal(e.lifeGained, earns, `drop ${n}`);
+  });
+  assert.equal(tower.lives, SIM.maxLives);
+});
+
+void test('a sloppy drop resets the streak toward the next life', () => {
+  const tower = gloop();
+  perfects(tower, SIM.lifeEvery - 1);
+  sloppy(tower);
+  const after = perfects(tower, SIM.lifeEvery - 1);
+  assert.ok(after.every((e) => !e.lifeGained));
+  assert.equal(tower.lives, 0);
+});
+
+void test('when the alien reaches Pip, a life kicks it back and the run goes on', () => {
+  const tower = gloop();
+  perfects(tower, SIM.lifeEvery);
+  assert.equal(tower.lives, 1);
+  // Stop tapping: it climbs up to Pip, and the life is spent.
+  const reach = tower.caughtAt();
+  assert.ok(reach < Infinity);
+  assert.equal(tower.checkCaught(reach), false);
+  assert.equal(tower.lives, 0);
+  assert.deepEqual(tower.rescues, [{ t: reach, bump: false }]);
+  assert.ok(
+    Math.abs(tower.chaserY(reach) - (tower.height - SIM.rescueGap)) < 1e-9
+  );
+  // Stunned, then it comes again, and this time it has Pip.
+  assert.ok(tower.chaserY(reach + SIM.rescueStunMs - GRID_MS) < tower.height);
+  assert.equal(tower.checkCaught(Infinity), true);
+  assert.ok((tower.endT ?? 0) > reach + SIM.rescueStunMs);
+});
+
+void test('a bump right behind Pip costs a life instead of the run', () => {
+  const tower = gloop();
+  perfects(tower, SIM.lifeEvery);
+  // Two bumps: the first brings it right behind, the second would end it.
+  sloppy(tower, 1);
+  const e = sloppy(tower, -1);
+  assert.ok(e.bump && e.rescued);
+  assert.equal(e.outcome, 'running');
+  assert.equal(tower.lives, 0);
+  assert.equal(tower.rescues.at(-1)?.bump, true);
+});
+
+void test('lives replay exactly: the server scores the same run', () => {
+  const cfg = makeConfig(77, 'stalker');
+  const tower = new Tower(cfg);
+  perfects(tower, SIM.lifeEvery * 2);
+  tower.checkCaught(Infinity);
+  const r = simulate(
+    tower.events.map((e) => e.t),
+    cfg
+  );
+  assert.ok(r.rescues >= 1);
+  assert.equal(r.rescues, tower.rescues.length);
+  assert.equal(r.endT, tower.endT);
+  assert.equal(r.score, tower.score);
 });

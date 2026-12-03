@@ -133,6 +133,11 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (s === 'fall') tilt = Math.sin(now * 18) * 0.35;
     if (s === 'caught') tilt = Math.sin(now * 4) * 0.2;
     if (s === 'grapple') sy += 0.15;
+    // A life spent: lean back and kick the alien away.
+    if (s === 'kick') {
+      tilt = -Math.sin(k * Math.PI) * 0.45;
+      sy += Math.sin(k * Math.PI) * 0.08;
+    }
     b.position.y = lift;
     b.rotation.z = tilt;
     b.scale.set(SCALE * (1 + (1 - sy) * 0.5), SCALE * sy, SCALE);
@@ -149,6 +154,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     let left: number;
     let right: number;
     if (s === 'hang' || s === 'duck' || s === 'grapple') left = right = 2.85;
+    else if (s === 'kick') left = right = 1.7;
     else if (s === 'climb') {
       const reach = Math.sin(k * Math.PI * 2);
       left = 2.75 + reach * 0.4;
@@ -188,13 +194,17 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       rx = -lx;
     } else if (s === 'cheer') {
       lx = rx = Math.sin(Math.min(1, t / 0.6) * Math.PI) * 0.4;
+    } else if (s === 'kick') {
+      // One leg snaps out hard, the other braces.
+      lx = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 1.6;
+      rx = -0.25;
     }
     if (legL.current) legL.current.rotation.x = -lx;
     if (legR.current) legR.current.rotation.x = -rx;
 
     // Face: blink, wide eyes when scared, happy squint on a cheer.
     const blinking = now % 3.7 < 0.12;
-    const happy = s === 'cheer' || s === 'grapple';
+    const happy = s === 'cheer' || s === 'grapple' || s === 'kick';
     const scared = p.panic || s === 'fall' || s === 'caught';
     eyes.current?.scale.set(
       scared ? 1.2 : 1,

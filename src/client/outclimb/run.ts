@@ -81,6 +81,7 @@ export type PipState =
   | 'fall'
   | 'cheer'
   | 'grapple'
+  | 'kick'
   | 'caught';
 
 /**
@@ -134,6 +135,8 @@ export type Pop =
   | { id: number; kind: 'topple'; count: number; warn: boolean }
   | { id: number; kind: 'speed'; level: number }
   | { id: number; kind: 'bump'; warn: boolean }
+  | { id: number; kind: 'life'; lives: number }
+  | { id: number; kind: 'saved'; lives: number }
   | { id: number; kind: 'caught'; word: string };
 
 /** Why the alien got Pip: a bump while it was right behind, or too slow. */
@@ -152,6 +155,10 @@ export type Hud = {
   level: number;
   /** Why the run ended (null while it's running). */
   cause: EndCause | null;
+  /** Lives held: each one saves Pip once. */
+  lives: number;
+  /** PERFECTs in a row toward the next life (0..SIM.lifeEvery-1). */
+  toLife: number;
 };
 
 /**
@@ -238,6 +245,10 @@ export class Run {
   /** realTime of the last bump and of the catch's grab (screen flashes). */
   bumpRealAt = -10;
   flashRealAt = -10;
+  /** Run time of Pip's last kick (a life spent), s. */
+  kickAt = -10;
+  /** Lives spent that the screen has already shown. */
+  private shownRescues = 0;
   private readonly on: RunListeners;
 
   constructor(config: DayConfig, on: RunListeners) {
@@ -426,7 +437,13 @@ export class Run {
     const simY =
       this.tower.chaserY(this.clockMs) - this.heldGain + this.heldKnock;
     const target = this.pip.y - drawGap(caught ? 0 : this.pip.y - simY);
-    const chase = caught ? FEEL.chaserEase * 1.6 : FEEL.chaserEase;
+    // Kicked: it's sent flying down, fast.
+    const kicked = this.time - this.kickAt < 0.6;
+    const chase = caught
+      ? FEEL.chaserEase * 1.6
+      : kicked
+        ? FEEL.chaserEase * 3.5
+        : FEEL.chaserEase;
     this.chaserY += (target - this.chaserY) * Math.min(1, realDt * chase);
 
     let cleanup = false;
@@ -483,6 +500,13 @@ export class Run {
 
     // The alien caught Pip (it can happen between taps).
     if (!this.endSent && this.tower.checkCaught(this.clockMs)) this.end();
+    // ...or reached Pip and a life saved Pip. (A bump's rescue shows when
+    // the piece lands; see land().)
+    const rescues = this.tower.rescues;
+    while (this.shownRescues < rescues.length) {
+      const r = rescues[this.shownRescues++]!;
+      if (!r.bump) this.kick(r.t);
+    }
 
     // Creak while the tower leans hard.
     const lean = Math.abs(this.tower.lean);
@@ -701,6 +725,14 @@ export class Run {
         } else this.pipLand();
         break;
       }
+      case 'kick':
+        // Pip stays put and kicks; then back on top.
+        if (k >= 1) {
+          const to = this.standSpot();
+          if (Math.abs(p.feet - to.feet) < 0.05) p.state = 'stand';
+          else this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
+        }
+        break;
       case 'caught':
         // The catch scene moves Pip (see catchScene.ts).
         break;
@@ -768,6 +800,7 @@ export class Run {
         warn: e.outcome === 'running',
       });
       this.pipToTop(e, false);
+      if (e.rescued) this.kick(e.t);
       this.afterLanding(e);
       return;
     }
@@ -782,7 +815,10 @@ export class Run {
 
     if (e.result === 'perfect') {
       sfx.chime(e.combo);
-      this.pop({ id: ++this.popId, kind: 'perfect', combo: e.combo });
+      if (e.lifeGained) {
+        this.pop({ id: ++this.popId, kind: 'life', lives: e.lives });
+        sfx.life();
+      } else this.pop({ id: ++this.popId, kind: 'perfect', combo: e.combo });
       this.burstSparks(
         p.x,
         p.y + p.h * 0.5,
@@ -810,13 +846,15 @@ export class Run {
     }
     if (e.toppled.length)
       this.topple(e.toppled, e.toppleDir, e.outcome === 'running');
-    else if (e.bump)
+    else if (e.bump && !e.rescued)
       this.pop({
         id: ++this.popId,
         kind: 'bump',
         warn: e.outcome === 'running',
       });
     this.pipToTop(e, e.result === 'perfect');
+    // A life took the hit: Pip kicks the alien away.
+    if (e.rescued) this.kick(e.t);
     this.afterLanding(e);
   }
 
@@ -898,6 +936,36 @@ export class Run {
   }
 
   /** Lost blocks: the alien jumps closer now. */
+  /**
+   * A life saves Pip (at sim time t, ms): Pip kicks the alien, it's sent
+   * flying down and stunned, and the run goes on.
+   */
+  private kick(t: number): void {
+    if (this.endSent) return;
+    this.kickAt = this.time;
+    this.hitAt = this.time;
+    this.stunUntil = t + SIM.rescueStunMs;
+    const p = this.pip;
+    if (p.state !== 'fall') this.pipBegin('kick', 0.5);
+    this.shake += 0.5;
+    this.slowMoLeft = Math.max(this.slowMoLeft, 350);
+    const hx = this.faceAt(this.chaserY - 1, 1) + 0.3;
+    const hy = this.chaserY - 0.4;
+    this.burstSparks(hx, hy, 22, '#ff6fae');
+    this.rings.push({
+      x: hx,
+      y: hy,
+      age: 0,
+      life: 0.5,
+      maxScale: 2.6,
+      color: '#ff6fae',
+    });
+    sfx.bonk();
+    sfx.grapple();
+    this.pop({ id: ++this.popId, kind: 'saved', lives: this.tower.lives });
+    this.emitHud();
+  }
+
   private lunge(gain: number): void {
     this.heldGain = Math.max(0, this.heldGain - gain);
     this.lungeAt = this.time;
@@ -988,6 +1056,8 @@ export class Run {
       outcome: t.outcome,
       level: t.level,
       cause: this.cause(),
+      lives: t.lives,
+      toLife: t.combo % SIM.lifeEvery,
     };
   }
 

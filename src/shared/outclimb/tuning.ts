@@ -79,6 +79,16 @@ export const SIM = {
   /** ...knocks the alien back this much more, metres. */
   grappleBurstM: 3,
 
+  // --- Lives ---
+  /** This many PERFECTs in a row earn a life (and every this-many more). */
+  lifeEvery: 5,
+  /** Most lives Pip can hold at once. */
+  maxLives: 3,
+  /** When a life saves Pip, the alien is kicked down this far below Pip... */
+  rescueGap: 4,
+  /** ...and stunned for this long, ms. */
+  rescueStunMs: 1500,
+
   /** How each chaser climbs. Rates are metres per second. */
   chasers: {
     /** Steady. */

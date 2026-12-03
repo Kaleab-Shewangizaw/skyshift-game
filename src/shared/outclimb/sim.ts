@@ -22,6 +22,12 @@ import { SIM } from './tuning.ts';
 // the combo, and a grapple burst every few). Being caught is worked out from
 // time alone, so it happens even if the player stops tapping.
 //
+// Lives: every SIM.lifeEvery PERFECTs in a row earn one (at most
+// SIM.maxLives). When the alien would get Pip (a bump while it's right
+// behind, or it climbs up to Pip), a life is spent instead: Pip kicks it
+// SIM.rescueGap below and it's stunned for a moment. Rescues are worked out
+// on the same grid as catches, so the server replays them exactly.
+//
 // The run is endless: one tower, one alien, and it only gets faster. Every
 // SIM.rushLevelBlocks drops the alien climbs a level faster (the rush), so
 // sooner or later it catches Pip; the score is how high Pip got, plus the
@@ -121,8 +127,17 @@ export type DropEvent = {
   stunUntil: number;
   /** Chaser height right after this drop, metres. */
   chaserY: number;
+  /** This PERFECT earned a life. */
+  lifeGained: boolean;
+  /** A life saved Pip from this drop's bump. */
+  rescued: boolean;
+  /** Lives held after this drop. */
+  lives: number;
   outcome: Outcome;
 };
+
+/** A life spent: when, and whether a bump (rather than the climb) did it. */
+export type Rescue = { t: number; bump: boolean };
 
 export type SimResult = {
   events: DropEvent[];
@@ -131,6 +146,8 @@ export type SimResult = {
   /** Final score, metres: height plus the combo bonus. */
   score: number;
   bestCombo: number;
+  /** Lives spent saving Pip. */
+  rescues: number;
   standing: number;
   dropped: number;
   outcome: Outcome;
@@ -204,6 +221,10 @@ export class Tower {
   lean = 0;
   outcome: Outcome = 'running';
   endT: number | null = null;
+  /** Lives held (see SIM.lifeEvery). */
+  lives = 0;
+  /** Every life spent, in order. */
+  readonly rescues: Rescue[] = [];
   /** Time of the last drop, ms (null before the first). */
   private lastT: number | null = null;
   /** Swing phase at lastT, and angular speed since then (rad/ms). */
@@ -275,9 +296,10 @@ export class Tower {
   }
 
   /**
-   * When the chaser reaches Pip if nothing changes, ms (Infinity if never
-   * within half an hour). Checked on a 10 ms grid, so it's the same
-   * everywhere. Doesn't change any state.
+   * When the chaser next reaches Pip if nothing changes, ms (Infinity if
+   * never within half an hour): the catch, or a rescue if Pip has a life.
+   * Checked on a 10 ms grid, so it's the same everywhere. Doesn't change
+   * any state.
    */
   caughtAt(): number {
     if (this.outcome === 'caught') return this.endT ?? Infinity;
@@ -299,6 +321,11 @@ export class Tower {
     const until = Math.min(t, this.scanT + CATCH_HORIZON_MS);
     for (let g = this.scanT; g <= until; g += GRID)
       if (this.chaserY(g) >= pip) {
+        // A life saves Pip: the scan goes on with the alien kicked down.
+        if (this.lives > 0) {
+          this.rescue(g, false);
+          continue;
+        }
         this.outcome = 'caught';
         this.endT = g;
         return true;
@@ -311,10 +338,23 @@ export class Tower {
   private caughtNow(t: number): void {
     if (this.config.chaser === null || this.outcome !== 'running') return;
     if (this.chaserY(t) >= this.height) {
-      this.outcome = 'caught';
-      this.endT = t;
+      if (this.lives > 0) this.rescue(t, false);
+      else {
+        this.outcome = 'caught';
+        this.endT = t;
+      }
     }
     this.scanT = Math.floor(t / GRID) * GRID + GRID;
+  }
+
+  /** Spend a life at time t: Pip kicks the alien down and it's stunned. */
+  private rescue(t: number, bump: boolean): void {
+    const kind = this.config.chaser;
+    if (kind === null) return;
+    this.lives--;
+    this.chaserBase = this.height - SIM.rescueGap - wobble(kind, t);
+    this.chaserT = Math.max(this.chaserT, t + SIM.rescueStunMs);
+    this.rescues.push({ t, bump });
   }
 
   /** The crane swings around the top piece (the tower can drift). */
@@ -367,11 +407,20 @@ export class Tower {
 
     let toppled: number[] = [];
     let toppleDir = 0;
+    let lifeGained = false;
     if (result === 'miss') this.combo = 0;
     else {
       this.stack.push({ index, x, y, w, h, mass: w * h });
       if (result === 'perfect') {
         this.combo++;
+        if (
+          this.combo % SIM.lifeEvery === 0 &&
+          this.lives < SIM.maxLives &&
+          this.config.chaser !== null
+        ) {
+          this.lives++;
+          lifeGained = true;
+        }
         this.bestCombo = Math.max(this.bestCombo, this.combo);
         this.bonus += SIM.comboBonusM * Math.min(this.combo, SIM.comboBonusCap);
       } else this.combo = 0;
@@ -407,6 +456,7 @@ export class Tower {
     let gain = 0;
     let pushBack = 0;
     let bumpCaught = false;
+    let rescued = false;
     if (kind !== null) {
       if (t > this.chaserT)
         this.chaserBase +=
@@ -415,8 +465,10 @@ export class Tower {
           climbed(kind, this.chaserT, t, prevDrop);
       const wob = wobble(kind, t);
       if (bump) {
-        if (before - (this.chaserBase + wob) < SIM.hotGap) bumpCaught = true;
-        else {
+        if (before - (this.chaserBase + wob) < SIM.hotGap) {
+          if (this.lives > 0) rescued = true;
+          else bumpCaught = true;
+        } else {
           const close = this.height - SIM.closeGap - wob;
           gain = Math.max(0, close - this.chaserBase);
           this.chaserBase += gain;
@@ -434,6 +486,7 @@ export class Tower {
     );
     // The rush: faster every few blocks, for good.
     this.chaserMul = rushSpeed(index + 1);
+    if (rescued) this.rescue(t, true);
     if (bumpCaught) {
       this.outcome = 'caught';
       this.endT = t;
@@ -475,6 +528,9 @@ export class Tower {
       levelUp: level > rushLevel(index),
       stunUntil: this.chaserT,
       chaserY: this.chaserY(t),
+      lifeGained,
+      rescued,
+      lives: this.lives,
       outcome: this.outcome,
     };
     this.events.push(event);
@@ -487,6 +543,7 @@ export class Tower {
       height: this.height,
       score: this.score,
       bestCombo: this.bestCombo,
+      rescues: this.rescues.length,
       standing: this.stack.length,
       dropped: this.dropped,
       outcome: this.outcome,

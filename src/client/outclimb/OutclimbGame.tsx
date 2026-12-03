@@ -35,6 +35,7 @@ import logoUrl from '../assets/logo.png?inline';
 import {
   CheckIcon,
   CrownIcon,
+  HeartIcon,
   HeightIcon,
   SoundOffIcon,
   SoundOnIcon,
@@ -69,6 +70,8 @@ const EMPTY_HUD: Hud = {
   outcome: 'running',
   level: 0,
   cause: null,
+  lives: 0,
+  toLife: 0,
 };
 
 /** Local play mode only: ?chaser=bats picks the chaser. */
@@ -205,6 +208,33 @@ const StarMeter = ({
   );
 };
 
+/**
+ * Lives held, and progress toward the next one: SIM.lifeEvery dots that fill
+ * with each PERFECT in a row.
+ */
+const LivesPill = ({ lives, toLife }: { lives: number; toLife: number }) => (
+  <div
+    className="hud-glass flex flex-col items-start gap-1 px-2 py-1"
+    aria-label={`${lives} lives; ${toLife} of ${SIM.lifeEvery} PERFECTs toward the next`}
+  >
+    <div className="flex gap-0.5">
+      {Array.from({ length: SIM.maxLives }, (_, i) => (
+        <HeartIcon key={i} size={16} empty={i >= lives} />
+      ))}
+    </div>
+    {lives < SIM.maxLives && (
+      <div className="flex gap-1">
+        {Array.from({ length: SIM.lifeEvery }, (_, i) => (
+          <div
+            key={i}
+            className={`h-1.5 w-2.5 rounded-full ${i < toLife ? 'bg-pink-400' : 'bg-white/25'}`}
+          />
+        ))}
+      </div>
+    )}
+  </div>
+);
+
 const HOW_TO_KEY = 'outclimb:howto-seen';
 
 const howToSeen = (): boolean => {
@@ -307,7 +337,28 @@ const SpeedPill = ({ level, dropped }: { level: number; dropped: number }) => {
   );
 };
 
-const PopText = ({ pop }: { pop: Pop }) => {
+const PopText = ({ pop, lives }: { pop: Pop; lives: number }) => {
+  if (pop.kind === 'life')
+    return (
+      <div className="pop-rise text-outline text-center font-black leading-none text-pink-400">
+        <div className="flex items-center justify-center gap-2 text-5xl">
+          <HeartIcon size={46} /> +1 LIFE!
+        </div>
+        <div className="text-outline-sm mt-2 text-base text-white">
+          {SIM.lifeEvery} PERFECTs in a row. It saves Pip once.
+        </div>
+      </div>
+    );
+  if (pop.kind === 'saved')
+    return (
+      <div className="stamp-in text-outline text-center font-black leading-none text-pink-400">
+        <div className="text-6xl">SAVED!</div>
+        <div className="text-outline-sm mt-2 text-lg text-white">
+          Pip kicked it away · {pop.lives} {pop.lives === 1 ? 'life' : 'lives'}{' '}
+          left
+        </div>
+      </div>
+    );
   if (pop.kind === 'caught')
     return (
       <div className="stamp-in text-outline text-center text-6xl font-black leading-none text-red-500">
@@ -365,7 +416,11 @@ const PopText = ({ pop }: { pop: Pop }) => {
         <div className="text-outline-sm mt-1 text-base font-black text-white">
           IT’S RIGHT BEHIND PIP!
           <br />
-          <span className="text-red-300">One more bump and it’s got Pip</span>
+          <span className="text-red-300">
+            {lives > 0
+              ? 'One more bump costs a life'
+              : 'One more bump and it’s got Pip'}
+          </span>
         </div>
       )}
     </div>
@@ -569,7 +624,9 @@ export const OutclimbGame = (props: GameProps) => {
           run.tower.outcome === 'caught'
             ? 'CAUGHT!'
             : hot
-              ? 'ONE MORE BUMP!'
+              ? run.tower.lives > 0
+                ? 'NEXT BUMP COSTS A LIFE'
+                : 'ONE MORE BUMP!'
               : `${gap.toFixed(1)}m`;
       raf = requestAnimationFrame(tick);
     };
@@ -652,8 +709,11 @@ export const OutclimbGame = (props: GameProps) => {
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3 pt-9"
         style={{ visibility: playing ? 'visible' : 'hidden' }}
       >
-        <div className="hud-glass mt-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white">
-          {official ? '● Official' : 'Practice'}
+        <div className="flex flex-col items-start gap-1.5">
+          <div className="hud-glass mt-1 whitespace-nowrap px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest text-white">
+            {official ? '● Official' : 'Practice'}
+          </div>
+          <LivesPill lives={hud.lives} toLife={hud.toLife} />
         </div>
         <div className="flex flex-col items-center">
           <div className="text-outline text-5xl font-black leading-none text-white">
@@ -700,7 +760,7 @@ export const OutclimbGame = (props: GameProps) => {
 
       <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">
         {pop && (!ended || pop.kind === 'caught') && (
-          <PopText key={pop.id} pop={pop} />
+          <PopText key={pop.id} pop={pop} lives={hud.lives} />
         )}
       </div>
 

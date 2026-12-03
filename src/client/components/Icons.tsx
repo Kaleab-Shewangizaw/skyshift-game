@@ -346,3 +346,50 @@ export const ShareIcon = ({ size = 20, className, ...rest }: IconProps) => (
     />
   </svg>
 );
+
+/** A life. `empty` draws a slot not yet earned. */
+export const HeartIcon = ({
+  size = 20,
+  empty = false,
+  className,
+  ...rest
+}: IconProps & { empty?: boolean }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    className={className}
+    {...rest}
+  >
+    <defs>
+      <linearGradient
+        id="oc-heart"
+        x1="32"
+        y1="10"
+        x2="32"
+        y2="56"
+        gradientUnits="userSpaceOnUse"
+      >
+        <stop offset="0%" stopColor="#ff9ec7" />
+        <stop offset="60%" stopColor="#ff4f8b" />
+        <stop offset="100%" stopColor="#e0306e" />
+      </linearGradient>
+    </defs>
+    <path
+      d="M32 55C32 55 7 40.5 7 23.5C7 15.5 13 9.5 20.5 9.5C25.6 9.5 29.6 12.4 32 16.6C34.4 12.4 38.4 9.5 43.5 9.5C51 9.5 57 15.5 57 23.5C57 40.5 32 55 32 55Z"
+      fill={empty ? 'rgba(0,0,0,0.3)' : 'url(#oc-heart)'}
+      stroke={NAVY}
+      strokeWidth="4.5"
+      strokeLinejoin="round"
+    />
+    {!empty && (
+      <path
+        d="M15 22C15 18 18 15.5 21.5 15.5"
+        stroke="#ffe3ef"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+    )}
+  </svg>
+);

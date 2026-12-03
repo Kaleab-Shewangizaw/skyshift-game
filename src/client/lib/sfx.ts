@@ -231,6 +231,14 @@ export const sfx = {
     tone(1175, 0.12, 0.05, { type: 'triangle', delay: 0.07 });
   },
 
+  /** A life earned: a bright rising arpeggio. */
+  life: () => {
+    [784, 988, 1175, 1568].forEach((f, i) =>
+      tone(f, 0.25, 0.09, { type: 'triangle', delay: i * 0.07 })
+    );
+    tone(1568 * 1.5, 0.5, 0.05, { delay: 0.3 });
+  },
+
   /** The chaser got Pip. */
   caught: () => {
     [523, 440, 349, 262].forEach((f, i) =>
