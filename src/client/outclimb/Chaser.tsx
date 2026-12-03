@@ -1,14 +1,6 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import {
-  CanvasTexture,
-  MeshBasicMaterial,
-  SRGBColorSpace,
-  Shape,
-  ShapeGeometry,
-  type Group,
-  type Mesh,
-} from 'three';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Shape, ShapeGeometry, type Group, type Mesh } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
 import { alienCatch, seg } from './catchScene';
@@ -574,87 +566,6 @@ const paintedPose = (run: Run, kind: AlienKind, speed: number): number => {
   return step % 2 === 0 ? ALIEN_POSE.climbA : ALIEN_POSE.climbB;
 };
 
-/** Segments of the Gloop's slime trail, and each one's length, metres. */
-const TRAIL_SEGS = 16;
-const TRAIL_SEG_M = 0.4;
-
-/** A glossy slime streak: darker edges, a bright line down the middle. */
-const slimeTexture = (() => {
-  let tex: CanvasTexture | null = null;
-  return () => {
-    if (tex) return tex;
-    const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 4;
-    const g = c.getContext('2d');
-    if (g) {
-      const grad = g.createLinearGradient(0, 0, 32, 0);
-      grad.addColorStop(0, 'rgba(70,150,40,0)');
-      grad.addColorStop(0.2, 'rgba(95,207,58,0.85)');
-      grad.addColorStop(0.45, 'rgba(200,255,150,0.95)');
-      grad.addColorStop(0.55, 'rgba(160,240,110,0.9)');
-      grad.addColorStop(0.8, 'rgba(95,207,58,0.85)');
-      grad.addColorStop(1, 'rgba(70,150,40,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 32, 4);
-    }
-    tex = new CanvasTexture(c);
-    tex.colorSpace = SRGBColorSpace;
-    return tex;
-  };
-})();
-
-/**
- * The glistening trail the Gloop leaves on the tower's face as it slides
- * up, fading out below it. Each segment hugs the face at its own height.
- */
-const SlimeTrail = ({ runRef }: { runRef: RunRef }) => {
-  const segs = useRef<(Mesh | null)[]>([]);
-  const materials = useMemo(
-    () =>
-      Array.from(
-        { length: TRAIL_SEGS },
-        (_, k) =>
-          new MeshBasicMaterial({
-            map: slimeTexture(),
-            transparent: true,
-            depthWrite: false,
-            opacity: 0.85 * (1 - k / TRAIL_SEGS),
-          })
-      ),
-    []
-  );
-  useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
-  useFrame(() => {
-    const run = runRef.current;
-    const hide = run.catchT !== null;
-    // From the Gloop's foot down.
-    const top = run.chaserY - 1.15;
-    segs.current.forEach((m, k) => {
-      if (!m) return;
-      const y = top - (k + 0.5) * TRAIL_SEG_M;
-      m.visible = !hide && y > -0.2;
-      m.position.set(run.faceAt(y, 1) + 0.22, y, 0.45);
-    });
-  });
-  return (
-    <group>
-      {materials.map((mat, k) => (
-        <mesh
-          key={k}
-          ref={(m) => {
-            segs.current[k] = m;
-          }}
-          material={mat}
-          scale={[0.46, TRAIL_SEG_M + 0.02, 1]}
-        >
-          <planeGeometry args={[1, 1]} />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
 export const ChaserView = ({
   runRef,
   kind,
@@ -756,7 +667,6 @@ export const ChaserView = ({
 
   return (
     <>
-      {kind === 'gloop' && painted && <SlimeTrail runRef={runRef} />}
       <group ref={root}>
         <group ref={body}>
           {painted ? (

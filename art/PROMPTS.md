@@ -50,6 +50,34 @@ Replace `<ALIEN>` with:
 - gloop: `the Gloop, a glossy lime-green slime blob with a drippy puddle base and slime dripping off it, three eyeballs on wobbly stalks, a wide mischievous grin with two little fangs, a coral tint along its bottom edge, two stubby gooey arms`
 - brute: `the Brute, a hulking rock golem, slate-purple stone body with cracks and a few glowing orange cracks, two curved horns, enormous fists, heavy brow over glowing orange slit eyes, an underbite with two tusks`
 
+## `alien-gloop.png` (version 2: the snail)
+
+The Gloop doesn't climb hand over hand: it creeps up the wall like a snail.
+This replaces the first Gloop sheet. Attach the old `art/raw/alien-gloop.png`
+too, so Gemini keeps its face and colours. Ask for a **wide 16:9 image**.
+
+```
+Character pose sheet: the same creature four times, in one row, left to
+right, evenly spaced with clear white space between poses, all the same size.
+The creature: the Gloop from the attached sheet, redesigned as a giant slime
+SNAIL climbing straight up a vertical wall. The wall is just off the left
+edge of each pose (do not draw the wall). Its long, glossy lime-green slug
+body is upright and pressed flat against that wall along its whole left
+side: a wide wet foot with a coral-pink underside grips the wall. The head
+is at the top: the same three eyeballs on wobbly stalks and the same wide
+mischievous grin with two little fangs. A big spiral shell sits on its back,
+bulging out to the right, away from the wall: coral and lavender swirl with a
+navy outline. Slime drips off the bottom of the foot. Menacing but cute,
+never gory.
+Poses, left to right:
+1. Creeping, stretched: body long and thin, head reaching up high.
+2. Creeping, bunched: body short and thick, pulling its tail up under the
+   shell, head lower.
+3. Lunging: rearing its head off the wall up and to the left, mouth wide
+   open, eye stalks straining forward.
+4. Stunned: slumped, dizzy spiral eyes, little stars around its eye stalks.
+```
+
 ## `skyline-far.png` and `skyline-mid.png`
 
 Ask for a **very wide 4:1 (or 21:9) landscape image**. The game repeats each strip sideways behind the tower.
