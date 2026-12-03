@@ -51,12 +51,11 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
         ? redis.hGet(sharedKey(meta.dateKey), userId)
         : Promise.resolve(undefined),
     ]);
-  // Results (the top towers) are spoilers: only after you've played,
-  // or on past days.
-  const reveal = attempt !== null || !isToday;
+  // The top towers are shown before you play too: the best height is the
+  // target to beat (the star meter marks it).
   const [standing, summary] = await Promise.all([
     attempt ? readStanding(meta.dateKey, attempt.score) : Promise.resolve(null),
-    reveal ? readSummary(meta.dateKey) : Promise.resolve(null),
+    readSummary(meta.dateKey),
   ]);
   return {
     game: meta.game,

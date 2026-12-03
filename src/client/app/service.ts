@@ -11,6 +11,8 @@ import type {
 import { isDateKey, utcDateKey } from '../../shared/day';
 import { isGameId, type GameId } from '../../shared/games';
 import { scoreInput } from '../../shared/scoring';
+import { dayStars } from '../../shared/outclimb/bots';
+import { dailyConfig } from '../../shared/outclimb/daily';
 
 export type Service = {
   state(): Promise<StateResponse>;
@@ -113,15 +115,27 @@ const isLocalAttempt = (v: unknown): v is Attempt =>
   v.result !== null &&
   'game' in v.result;
 
-const localSummary = (result: GameResult | null, game: GameId): DaySummary => {
-  return {
-    game,
-    players: result ? 1 : 0,
-    top:
-      result?.game === 'outclimb'
-        ? [{ username: 'you', height: result.height, score: result.score }]
-        : [],
-  };
+/**
+ * Local mode's leaderboard: you, plus three made-up rivals near the day's
+ * star targets so the board and the high-score mark have something to show.
+ */
+const localSummary = (
+  result: GameResult | null,
+  game: GameId,
+  dateKey: string
+): DaySummary => {
+  const [one, two, three] = dayStars(dateKey, dailyConfig(dateKey));
+  const rivals = [
+    { username: 'demo_ace', score: three * 0.97 },
+    { username: 'demo_climber', score: two },
+    { username: 'demo_rookie', score: one * 0.9 },
+  ].map((r) => ({ ...r, height: r.score * 0.9 }));
+  const mine =
+    result?.game === 'outclimb'
+      ? [{ username: 'you', height: result.height, score: result.score }]
+      : [];
+  const top = [...rivals, ...mine].sort((a, b) => b.score - a.score);
+  return { game, players: top.length, top };
 };
 
 export const createLocalService = (): Service & { reset(): void } => {
@@ -142,10 +156,7 @@ export const createLocalService = (): Service & { reset(): void } => {
       username: 'you',
       attempt,
       standing: attempt ? { rank: 1, players: 1, beatPct: 100 } : null,
-      summary:
-        attempt || !isToday
-          ? localSummary(attempt?.result ?? null, game)
-          : null,
+      summary: localSummary(attempt?.result ?? null, game, dateKey),
       streak: attempt ? { current: 1, best: 1 } : { current: 0, best: 0 },
       joined,
       shared,

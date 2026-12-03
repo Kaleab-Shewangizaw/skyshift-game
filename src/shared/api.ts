@@ -39,7 +39,7 @@ export type Attempt = {
 };
 
 // ---------------------------------------------------------------------------
-// Day summaries (only sent once the viewer has played, or for past days).
+// Day summaries: the day's top towers (sent before and after playing).
 // ---------------------------------------------------------------------------
 
 export type Standing = {
