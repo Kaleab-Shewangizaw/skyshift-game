@@ -95,7 +95,10 @@ export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
   // The facade: one tile across, repeating up the building.
   const facade = useMemo(() => {
     const t = makeFacade(look, b.look + 7);
-    t.repeat.set(1, height / (FLOOR_M * TILE_FLOORS));
+    const tiles = height / (FLOOR_M * TILE_FLOORS);
+    t.repeat.set(1, tiles);
+    // End on a whole floor at the roof, so no window is cut in half there.
+    t.offset.y = Math.ceil(tiles) - tiles;
     return t;
   }, [height, look, b.look]);
   useEffect(() => () => facade.dispose(), [facade]);
