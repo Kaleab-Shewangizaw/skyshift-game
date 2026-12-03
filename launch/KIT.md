@@ -122,14 +122,14 @@ Good luck, and keep Pip climbing.
 
 ## 2. App assets (developers.reddit.com → your app → "Your assets")
 
-| Field                          | File or text                                                     |
-| ------------------------------ | ---------------------------------------------------------------- |
-| Promotional icon               | `launch/promo-icon-512.png`                                      |
-| Featuring asset (MP4)          | `launch/featuring-1500x1000.mp4` (25 s, 1500x1000, no sound)     |
-| Fallback asset                 | `launch/featuring-fallback-1500x1000.jpg` (a still of the video) |
-| Tile image                     | `launch/tile-560x256.png`                                        |
-| Featuring description (35 max) | `Stack fast. Outclimb the alien!` (31)                           |
-| Tile tagline (20 max)          | `Outclimb the alien` (18)                                        |
+| Field                          | File or text                                                         |
+| ------------------------------ | -------------------------------------------------------------------- |
+| Promotional icon               | `launch/promo-icon-512.png`                                          |
+| Featuring asset (MP4)          | `launch/featuring-1500x1000.mp4` (22 s, 1500x1000, 2.6 MB, no sound) |
+| Fallback asset                 | `launch/featuring-fallback-1500x1000.jpg` (a still of the video)     |
+| Tile image                     | `launch/tile-560x256.png`                                            |
+| Featuring description (35 max) | `Stack fast. Outclimb the alien!` (31)                               |
+| Tile tagline (20 max)          | `Outclimb the alien` (18)                                            |
 
 The icon and tile come from `node scripts/brand.cjs`. The video is a scripted
 official run, cut to its best moments: the alien's entrance, PERFECT combos,
