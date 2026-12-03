@@ -1,6 +1,14 @@
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Shape, ShapeGeometry, type Group, type Mesh } from 'three';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  CanvasTexture,
+  MeshBasicMaterial,
+  SRGBColorSpace,
+  Shape,
+  ShapeGeometry,
+  type Group,
+  type Mesh,
+} from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
 import { alienCatch, seg } from './catchScene';
@@ -534,9 +542,12 @@ export const AlienModel = ({
 // scenes in ChaserView still drive it; this only picks the pose.
 // ---------------------------------------------------------------------------
 
-const PAINTED: Partial<Record<AlienKind, { art: ArtName; height: number }>> = {
-  gloop: { art: 'alien-gloop', height: 1.45 },
-  brute: { art: 'alien-brute', height: 1.75 },
+const PAINTED: Partial<
+  Record<AlienKind, { art: ArtName; height: number; sink: number }>
+> = {
+  gloop: { art: 'alien-gloop', height: 1.45, sink: 0 },
+  // Big and scary; it hangs lower so its head still stops at Pip's feet.
+  brute: { art: 'alien-brute', height: 2.7, sink: 0.95 },
 };
 
 /** The painted look for `kind`, if its art has been generated. */
@@ -556,9 +567,92 @@ const paintedPose = (run: Run, kind: AlienKind, speed: number): number => {
   if (sinceLunge >= 0 && sinceLunge < 0.45) return ALIEN_POSE.lunge;
   // The Brute's leap reads as a lunge.
   if (kind === 'brute' && speed > 0.6) return ALIEN_POSE.lunge;
+  // The Gloop doesn't climb: it slides up like a snail.
+  if (kind === 'gloop') return ALIEN_POSE.climbA;
   // Steps follow the climb, so it holds still when it isn't moving.
   const step = Math.floor(run.chaserY / STEP_M);
   return step % 2 === 0 ? ALIEN_POSE.climbA : ALIEN_POSE.climbB;
+};
+
+/** Segments of the Gloop's slime trail, and each one's length, metres. */
+const TRAIL_SEGS = 16;
+const TRAIL_SEG_M = 0.4;
+
+/** A glossy slime streak: darker edges, a bright line down the middle. */
+const slimeTexture = (() => {
+  let tex: CanvasTexture | null = null;
+  return () => {
+    if (tex) return tex;
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 4;
+    const g = c.getContext('2d');
+    if (g) {
+      const grad = g.createLinearGradient(0, 0, 32, 0);
+      grad.addColorStop(0, 'rgba(70,150,40,0)');
+      grad.addColorStop(0.2, 'rgba(95,207,58,0.85)');
+      grad.addColorStop(0.45, 'rgba(200,255,150,0.95)');
+      grad.addColorStop(0.55, 'rgba(160,240,110,0.9)');
+      grad.addColorStop(0.8, 'rgba(95,207,58,0.85)');
+      grad.addColorStop(1, 'rgba(70,150,40,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 32, 4);
+    }
+    tex = new CanvasTexture(c);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  };
+})();
+
+/**
+ * The glistening trail the Gloop leaves on the tower's face as it slides
+ * up, fading out below it. Each segment hugs the face at its own height.
+ */
+const SlimeTrail = ({ runRef }: { runRef: RunRef }) => {
+  const segs = useRef<(Mesh | null)[]>([]);
+  const materials = useMemo(
+    () =>
+      Array.from(
+        { length: TRAIL_SEGS },
+        (_, k) =>
+          new MeshBasicMaterial({
+            map: slimeTexture(),
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.85 * (1 - k / TRAIL_SEGS),
+          })
+      ),
+    []
+  );
+  useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
+  useFrame(() => {
+    const run = runRef.current;
+    const hide = run.catchT !== null;
+    // From the Gloop's foot down.
+    const top = run.chaserY - 1.15;
+    segs.current.forEach((m, k) => {
+      if (!m) return;
+      const y = top - (k + 0.5) * TRAIL_SEG_M;
+      m.visible = !hide && y > -0.2;
+      m.position.set(run.faceAt(y, 1) + 0.22, y, 0.45);
+    });
+  });
+  return (
+    <group>
+      {materials.map((mat, k) => (
+        <mesh
+          key={k}
+          ref={(m) => {
+            segs.current[k] = m;
+          }}
+          material={mat}
+          scale={[0.46, TRAIL_SEG_M + 0.02, 1]}
+        >
+          <planeGeometry args={[1, 1]} />
+        </mesh>
+      ))}
+    </group>
+  );
 };
 
 export const ChaserView = ({
@@ -622,7 +716,13 @@ export const ChaserView = ({
     const stunned = run.clockMs < run.stunUntil;
     let sx: number;
     let sy: number;
-    if (kind === 'gloop') {
+    if (kind === 'gloop' && painted) {
+      // A snail's creep: stretch up, then pull the body after it.
+      const c = Math.sin(now * 3.4);
+      const pull = Math.max(0, Math.sin(now * 3.4 - 0.9));
+      sy = 1 + c * 0.09 + lunge * 0.35;
+      sx = 1 - c * 0.06 + pull * 0.04 + lunge * 0.2;
+    } else if (kind === 'gloop') {
       const w = Math.sin(now * 5) * 0.06;
       sx = 1 + w + lunge * 0.2;
       sy = 1 - w + lunge * 0.35;
@@ -655,41 +755,45 @@ export const ChaserView = ({
   });
 
   return (
-    <group ref={root}>
-      <group ref={body}>
-        {painted ? (
-          // Mirrored back: the art already faces left, toward the pile.
-          <ArtPlane
-            name={painted.art}
-            height={painted.height}
-            flipX
-            frame={() => paintedPose(runRef.current, kind, speedRef.current)}
-          />
-        ) : (
-          <AlienModel kind={kind} runRef={runRef} />
-        )}
+    <>
+      {kind === 'gloop' && painted && <SlimeTrail runRef={runRef} />}
+      <group ref={root}>
+        <group ref={body}>
+          {painted ? (
+            // Mirrored back: the art already faces left, toward the pile.
+            <ArtPlane
+              name={painted.art}
+              height={painted.height}
+              position={[0, -painted.sink, 0]}
+              flipX
+              frame={() => paintedPose(runRef.current, kind, speedRef.current)}
+            />
+          ) : (
+            <AlienModel kind={kind} runRef={runRef} />
+          )}
+        </group>
+        {/* A flash when it lunges at Pip or a bolt hits it. */}
+        <mesh ref={flash} position={[0, 0.7, -0.1]} visible={false}>
+          <sphereGeometry args={[0.85, 24, 16]} />
+          <meshBasicMaterial color="#fff1a8" transparent opacity={0.3} />
+        </mesh>
+        {/* Dizzy stars while it's stunned. */}
+        <group ref={stars} position={[0, 1.75, 0]} visible={false}>
+          {[0, 1, 2].map((i) => (
+            <mesh
+              key={i}
+              position={[
+                Math.cos((i / 3) * Math.PI * 2) * 0.35,
+                0,
+                Math.sin((i / 3) * Math.PI * 2) * 0.35,
+              ]}
+            >
+              <octahedronGeometry args={[0.08, 0]} />
+              <meshBasicMaterial color="#ffe14d" />
+            </mesh>
+          ))}
+        </group>
       </group>
-      {/* A flash when it lunges at Pip or a bolt hits it. */}
-      <mesh ref={flash} position={[0, 0.7, -0.1]} visible={false}>
-        <sphereGeometry args={[0.85, 24, 16]} />
-        <meshBasicMaterial color="#fff1a8" transparent opacity={0.3} />
-      </mesh>
-      {/* Dizzy stars while it's stunned. */}
-      <group ref={stars} position={[0, 1.75, 0]} visible={false}>
-        {[0, 1, 2].map((i) => (
-          <mesh
-            key={i}
-            position={[
-              Math.cos((i / 3) * Math.PI * 2) * 0.35,
-              0,
-              Math.sin((i / 3) * Math.PI * 2) * 0.35,
-            ]}
-          >
-            <octahedronGeometry args={[0.08, 0]} />
-            <meshBasicMaterial color="#ffe14d" />
-          </mesh>
-        ))}
-      </group>
-    </group>
+    </>
   );
 };
