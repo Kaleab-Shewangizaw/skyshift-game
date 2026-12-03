@@ -75,11 +75,13 @@ const Slot = ({
     if (!a || !live) return;
     const g = groups[a.kind];
     if (!g) return;
+    const h = run.hook();
     const pose = movePose(
       a.kind,
       s / MOVES[a.kind].hitS,
       { x: a.fromX, y: a.fromY },
-      run.alienHitPoint()
+      run.alienHitPoint(),
+      { x: h.pivotX, y: h.pivotY }
     );
     g.position.set(pose.x, pose.y, Z);
     g.rotation.z = pose.rot;
@@ -240,10 +242,36 @@ const Slot = ({
   );
 };
 
+/** DROP KICK: Pip's swing line, from the crane's boom tip to Pip's hands. */
+const SwingLine = ({ runRef }: { runRef: { current: Run } }) => {
+  const line = useRef<Mesh>(null);
+  useFrame(() => {
+    const run = runRef.current;
+    const m = line.current;
+    if (!m) return;
+    const hand = run.swingHand;
+    m.visible = hand !== null;
+    if (!hand) return;
+    const h = run.hook();
+    const dx = h.pivotX - hand.x;
+    const dy = h.pivotY - hand.y;
+    m.position.set((hand.x + h.pivotX) / 2, (hand.y + h.pivotY) / 2, Z - 0.1);
+    m.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+    m.scale.set(1, Math.hypot(dx, dy), 1);
+  });
+  return (
+    <mesh ref={line} visible={false}>
+      <cylinderGeometry args={[0.025, 0.025, 1, 6]} />
+      <meshBasicMaterial color="#ffffff" />
+    </mesh>
+  );
+};
+
 export const MoveFx = ({ runRef }: { runRef: { current: Run } }) => (
   <group>
     {Array.from({ length: SLOTS }, (_, i) => (
       <Slot key={i} runRef={runRef} index={i} />
     ))}
+    <SwingLine runRef={runRef} />
   </group>
 );

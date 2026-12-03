@@ -10,6 +10,7 @@ import {
   isFun,
   movePose,
   perfectMove,
+  swingPoint,
   type MoveKind,
 } from './moves';
 
@@ -136,11 +137,15 @@ const PIP_EDGE = 0.42;
 /** Depth: on top, toward the middle; on the side, on the front corner. */
 const Z_TOP = 0.1;
 const Z_SIDE = 0.72;
+/** DROP KICK: swinging across the front of the tower. */
+const Z_SWING = 1.4;
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 /** DROP KICK: Pip holds the kick this long, then zips back up, s. */
-const DIVE_HOLD_S = 0.12;
-const DIVE_UP_S = 0.32;
+const DIVE_HOLD_S = 0.15;
+const DIVE_UP_S = 0.5;
+/** From Pip's feet up to the hands holding the swing line, metres. */
+const PIP_REACH = 0.95;
 /** Within this fraction of the width (but not PERFECT): a "NICE!". */
 const NICE_OFFSET = 0.15;
 
@@ -222,6 +227,10 @@ export class Run {
   private perfects = 0;
   private nices = 0;
   private lastMove: MoveKind | null = null;
+  /** DROP KICK swing: Pip's tilt along the line, and the hands (or null). */
+  swingTilt = 0;
+  swingHand: { x: number; y: number } | null = null;
+  private diveSlowed = false;
   readonly building: BuildingInfo;
   shake = 0;
   /** Eased top of the current building's tower (crane and camera follow). */
@@ -723,6 +732,7 @@ export class Run {
 
   private pipBegin(state: PipState, dur: number) {
     const p = this.pip;
+    if (state !== 'dive') this.swingHand = null;
     p.state = state;
     p.since = this.time;
     p.dur = dur;
@@ -837,22 +847,48 @@ export class Run {
         break;
       }
       case 'dive': {
-        // DROP KICK: slide down the side to the alien, kick, zip back up.
-        const hang = this.hangSpot();
+        // DROP KICK: Pip shoots a line up to the crane's boom tip, swings
+        // out in a wide arc and in feet first at the alien (slow motion
+        // just before the hit), holds the kick, then swings back up.
+        const h = this.hook();
+        const pivot = { x: h.pivotX, y: h.pivotY };
         const hitS = MOVES.dropkick.hitS;
-        const low = Math.min(hang.feet, this.chaserY - 0.75);
-        let feet: number;
-        if (t < hitS) feet = p.fromFeet + (low - p.fromFeet) * smooth(t / hitS);
-        else if (t < hitS + DIVE_HOLD_S) feet = low;
+        const hit = this.alienHitPoint();
+        const kickAt = { x: hit.x + 0.5, y: hit.y - 0.2 };
+        let at: { x: number; y: number; angle: number };
+        if (t < hitS) {
+          at = swingPoint(
+            t / hitS,
+            pivot,
+            { x: p.fromX, y: p.fromFeet },
+            kickAt,
+            -0.6
+          );
+          if (!this.diveSlowed && t > hitS * 0.5) {
+            this.diveSlowed = true;
+            this.slowMoLeft = Math.max(this.slowMoLeft, 700);
+          }
+        } else if (t < hitS + DIVE_HOLD_S)
+          at = swingPoint(1, pivot, kickAt, kickAt, 0);
         else {
           const u = Math.min(1, (t - hitS - DIVE_HOLD_S) / DIVE_UP_S);
-          feet = low + (hang.feet - low) * (1 - (1 - u) ** 3);
+          const hang = this.hangSpot();
+          at = swingPoint(u, pivot, kickAt, { x: hang.x, y: hang.feet }, -0.2);
         }
-        p.feet = feet;
-        p.x = this.faceAt(feet + PIP_HANG - 0.4, 1) + PIP_OUT;
-        p.z = Z_SIDE;
-        if (t >= hitS + DIVE_HOLD_S + DIVE_UP_S)
+        p.x = at.x;
+        p.feet = at.y;
+        // In front of the tower while it swings across it.
+        p.z = Z_SWING;
+        this.swingTilt = at.angle;
+        // Pip's hands, up the line from the feet.
+        this.swingHand = {
+          x: at.x - PIP_REACH * Math.sin(at.angle),
+          y: at.y + PIP_REACH * Math.cos(at.angle),
+        };
+        if (t >= hitS + DIVE_HOLD_S + DIVE_UP_S) {
+          this.swingHand = null;
           this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
+        }
         break;
       }
       case 'kick':
@@ -1015,6 +1051,7 @@ export class Run {
       (this.pip.state === 'climb' || this.pip.state === 'mantle')
     ) {
       sfx.grapple();
+      this.diveSlowed = false;
       this.pipBegin('dive', 0);
     }
     // A life took the hit: Pip kicks the alien away.

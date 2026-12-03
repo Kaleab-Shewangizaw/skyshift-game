@@ -25,7 +25,7 @@ type MoveInfo = {
 export const MOVES: Record<MoveKind, MoveInfo> = {
   wrench: { label: 'WRENCH!', hitS: 0.42, lifeS: 0.42 },
   slingshot: { label: 'SLINGSHOT!', hitS: 0.22, lifeS: 0.22 },
-  dropkick: { label: 'DROP KICK!', hitS: 0.28, lifeS: 0.28 },
+  dropkick: { label: 'DROP KICK!', hitS: 0.6, lifeS: 0.6 },
   wreckingball: { label: 'WRECKING BALL!', hitS: 0.6, lifeS: 1.2 },
   rocket: { label: 'ROCKET!', hitS: 0.5, lifeS: 0.5 },
   anvil: { label: 'ANVIL!', hitS: 0.45, lifeS: 1.2 },
@@ -85,7 +85,37 @@ export const perfectMove = (
 /** The silly throw for the run's `nth` NICE. */
 export const funMove = (nth: number): FunMove => FUN[(nth - 1) % FUN.length]!;
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
+
+/**
+ * Pip's DROP KICK swing on a line from the crane's boom tip, Spider-Man
+ * style: from `start` out in a wide arc and in to `end`, the line paying out
+ * or reeling in on the way. u = 0..1. Returns where Pip is and the line's
+ * angle from straight down (positive = Pip out to the right).
+ */
+export const swingPoint = (
+  u: number,
+  pivot: Point,
+  start: Point,
+  end: Point,
+  /** How far the arc swings out past a straight line, radians. */
+  bulge = 0.55
+): Point & { angle: number } => {
+  const angleOf = (p: Point) => Math.atan2(p.x - pivot.x, pivot.y - p.y);
+  const r0 = Math.hypot(start.x - pivot.x, start.y - pivot.y);
+  const r1 = Math.hypot(end.x - pivot.x, end.y - pivot.y);
+  const e = u * u * (3 - 2 * u);
+  const angle =
+    angleOf(start) +
+    (angleOf(end) - angleOf(start)) * e +
+    Math.sin(u * Math.PI) * bulge;
+  const r = r0 + (r1 - r0) * e;
+  return {
+    x: pivot.x + r * Math.sin(angle),
+    y: pivot.y - r * Math.cos(angle),
+    angle,
+  };
+};
 
 /** Where a flying move is drawn, k = seconds since launch / its hitS. */
 export type MovePose = {
@@ -105,7 +135,9 @@ export const movePose = (
   kind: MoveKind,
   k: number,
   from: Point,
-  to: Point
+  to: Point,
+  /** The crane's boom tip: the wrecking ball hangs from it. */
+  crane: Point = { x: to.x - 0.4, y: to.y + 7 }
 ): MovePose => {
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
   switch (kind) {
@@ -152,9 +184,9 @@ export const movePose = (
       };
     }
     case 'wreckingball': {
-      // Swings in on a long chain from the upper left, across the front of
-      // the tower, and follows through after the hit.
-      const pivot = { x: to.x - 0.4, y: to.y + 7 };
+      // Hangs from the crane's boom tip on a long chain: swings in from
+      // the left, across the front of the tower, and follows through.
+      const pivot = crane;
       const len = Math.hypot(to.x - pivot.x, to.y - pivot.y);
       const aHit = Math.atan2(to.x - pivot.x, pivot.y - to.y);
       const a0 = -0.6;
