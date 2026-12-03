@@ -36,8 +36,9 @@ Mod Tools → General settings → Description (500 characters max).
 ```
 Outclimb is a daily stacking game. Every day a new alien chases Pip up a
 tower of junk. Drop each piece from the crane, land PERFECTs to stun the
-alien, and see how high Pip gets before it catches up. One official run a
-day, unlimited practice, and a leaderboard for everyone who climbed today.
+alien, and see how high Pip gets before it catches up. Three official runs
+a day (your best counts), unlimited practice, and a leaderboard for everyone
+who climbed today.
 A new tower and a new alien every day at midnight UTC.
 ```
 
@@ -56,8 +57,9 @@ away instead. Hold up to 3.
 **Watch the Balance bar.** Too much weight over one side and the top of the
 tower falls.
 
-**One official run a day.** It goes on the leaderboard. Practice as much as
-you like first.
+**Three official runs a day.** Your best one goes on the leaderboard.
+Practice as much as you like first. Leaving in the middle of an official run
+still uses it.
 
 Today's aliens: the Gloop (slow, steady, never stops), the Brute (waits...
 then leaps), the Swarm (fast and twitchy) and the Stalker (hesitate and it
@@ -102,8 +104,8 @@ way out is up.
 
 - A new tower and a new alien at midnight UTC: the Gloop, the Brute, the
   Swarm or the Stalker, each with its own way of chasing you.
-- One official run counts for the day's leaderboard. Practice is unlimited
-  and doesn't count.
+- You get three official runs a day, and your best one goes on the day's
+  leaderboard. Practice is unlimited and doesn't count.
 - Hit the star heights for 1, 2 or 3 stars, and try to beat today's best:
   it's marked with a crown on the height meter.
 
@@ -144,7 +146,8 @@ alien and builds your combo, and 5 PERFECTs in a row earn a life that saves
 Pip once. Sloppy stacking makes the tower lean until the top falls off, and
 every mistake lets the alien leap closer.
 
-Each day has one official run for the leaderboard and unlimited practice.
+Each day has three official runs (your best one counts on the leaderboard)
+and unlimited practice.
 Everyone gets the same tower, the same alien and the same crane on the same
 day, so scores are a fair race. Today's best is marked on the height meter
 as the height to beat, and you can share your climb in the day's post.
