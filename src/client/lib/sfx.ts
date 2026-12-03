@@ -216,6 +216,46 @@ export const sfx = {
     burst(0.08, 'highpass', 3000, 0.2);
   },
 
+  /** A PERFECT's move sets off (see moves.ts). */
+  launch: (
+    move:
+      'wrench' | 'slingshot' | 'dropkick' | 'wreckingball' | 'rocket' | 'anvil'
+  ) => {
+    if (move === 'wrench')
+      burst(0.25, 'bandpass', 900, 0.18, { q: 2, sweepTo: 2400 });
+    else if (move === 'slingshot') {
+      // A rubber band: twang.
+      tone(180, 0.18, 0.2, { type: 'triangle', slideTo: 520 });
+      tone(90, 0.12, 0.12, { type: 'square', slideTo: 60, delay: 0.02 });
+    } else if (move === 'wreckingball')
+      burst(0.5, 'lowpass', 300, 0.35, { sweepTo: 1200 });
+    else if (move === 'rocket') {
+      // Fizz and whoosh off the launcher.
+      burst(0.5, 'highpass', 2000, 0.25, { sweepTo: 6000 });
+      tone(220, 0.45, 0.08, { type: 'sawtooth', slideTo: 880 });
+    } else if (move === 'anvil')
+      // A falling whistle.
+      tone(2200, 0.45, 0.07, { slideTo: 500 });
+  },
+
+  /** The rocket goes off: a firework bang. */
+  boom: () => {
+    tone(90, 0.5, 0.5, { slideTo: 35 });
+    burst(0.6, 'lowpass', 1200, 0.6, { sweepTo: 200 });
+    burst(0.25, 'highpass', 4000, 0.2);
+    [1568, 2093, 2637].forEach((f, i) =>
+      tone(f, 0.25, 0.03, { type: 'triangle', delay: 0.12 + i * 0.05 })
+    );
+  },
+
+  /** The anvil lands: a heavy metal clang. */
+  clang: () => {
+    tone(620, 0.6, 0.14, { type: 'square', slideTo: 600 });
+    tone(930, 0.5, 0.08, { type: 'triangle' });
+    tone(110, 0.3, 0.4, { slideTo: 50 });
+    burst(0.15, 'bandpass', 3000, 0.25, { q: 3 });
+  },
+
   /** Grapple burst (and the leap between roofs): a rising zip. */
   grapple: () => {
     tone(300, 0.35, 0.12, { type: 'sawtooth', slideTo: 1400 });

@@ -367,9 +367,20 @@ const PopText = ({ pop, lives }: { pop: Pop; lives: number }) => {
             x{pop.combo}
           </div>
         )}
+        {pop.move && (
+          <div className="text-outline-sm mt-1 text-xl font-black leading-none text-white">
+            {pop.move}
+          </div>
+        )}
       </div>
     );
   }
+  if (pop.kind === 'nice')
+    return (
+      <div className="pop-rise text-outline text-center text-3xl font-black leading-none text-lime-300">
+        NICE!
+      </div>
+    );
   if (pop.kind === 'grapple')
     return (
       <div className="pop-rise text-outline text-center text-5xl font-black leading-none text-cyan-300">

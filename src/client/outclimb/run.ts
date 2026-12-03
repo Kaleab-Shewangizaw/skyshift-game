@@ -4,6 +4,7 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { sfx } from '../lib/sfx';
 import { junkKind, standOn } from './junkKinds';
 import { CATCH_WORD, GRAB_S, pipCatch, type CatchAnchor } from './catchScene';
+import { MOVES, moveFor, movePose, type MoveKind } from './moves';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
@@ -62,12 +63,14 @@ export type ShockRing = {
   color: string;
 };
 
-/** A bolt Pip threw at the alien after a PERFECT. */
-export type Bolt = {
+/** A PERFECT's move on its way to the alien (see moves.ts). */
+export type Attack = {
+  kind: MoveKind;
   fromX: number;
   fromY: number;
-  /** Run time thrown, s. */
+  /** Run time launched, s. */
   at: number;
+  /** Knockback held back until it hits, metres. */
   knock: number;
   hit: boolean;
 };
@@ -82,6 +85,7 @@ export type PipState =
   | 'cheer'
   | 'grapple'
   | 'kick'
+  | 'dive'
   | 'caught';
 
 /**
@@ -127,9 +131,15 @@ const Z_TOP = 0.1;
 const Z_SIDE = 0.72;
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
+/** DROP KICK: Pip holds the kick this long, then zips back up, s. */
+const DIVE_HOLD_S = 0.12;
+const DIVE_UP_S = 0.32;
+/** Within this fraction of the width (but not PERFECT): a "NICE!". */
+const NICE_OFFSET = 0.15;
 
 export type Pop =
-  | { id: number; kind: 'perfect'; combo: number }
+  | { id: number; kind: 'perfect'; combo: number; move: string }
+  | { id: number; kind: 'nice' }
   | { id: number; kind: 'grapple' }
   | { id: number; kind: 'miss'; warn: boolean }
   | { id: number; kind: 'topple'; count: number; warn: boolean }
@@ -200,7 +210,7 @@ export class Run {
   readonly dust: Particle[] = [];
   readonly sparks: Particle[] = [];
   readonly rings: ShockRing[] = [];
-  readonly bolts: Bolt[] = [];
+  readonly attacks: Attack[] = [];
   readonly building: BuildingInfo;
   shake = 0;
   /** Eased top of the current building's tower (crane and camera follow). */
@@ -211,7 +221,7 @@ export class Run {
   camY = 2;
   /** The alien as drawn: eases toward the sim, so a jump reads as a lunge. */
   chaserY: number;
-  /** Run time of the alien's last lunge, and of the last bolt hit, s. */
+  /** Run time of the alien's last lunge, and of the last move's hit, s. */
   lungeAt = -1;
   hitAt = -1;
   /** Run time the alien appeared, s (for a pop-in). */
@@ -220,7 +230,7 @@ export class Run {
   stunUntil = 0;
   /** Jumps the sim already gave the alien, held back until the block falls. */
   private heldGain = 0;
-  /** Knockback the sim already applied, held back until the bolt hits. */
+  /** Knockback the sim already applied, held back until the move hits. */
   private heldKnock = 0;
   readonly pip: Pip;
   private creakIn = 0;
@@ -478,7 +488,7 @@ export class Run {
       r.age += dt;
       if (r.age >= r.life) this.rings.splice(i, 1);
     }
-    this.updateBolts();
+    this.updateAttacks();
 
     // Camera and crane ease toward the tower top; never snap.
     const top = this.visibleTop();
@@ -518,32 +528,99 @@ export class Run {
     }
   }
 
-  /** Bolts fly to where the alien is drawn; on a hit, the knockback shows. */
-  private updateBolts() {
-    for (const b of this.bolts) {
-      if (b.hit) continue;
-      if ((this.time - b.at) * 1000 >= FEEL.boltMs) {
-        b.hit = true;
-        this.heldKnock = Math.max(0, this.heldKnock - b.knock);
-        this.hitAt = this.time;
-        sfx.bonk();
-        this.shake += 0.1;
-        const hx = this.faceAt(this.chaserY - 1, 1) + 0.3;
-        const hy = this.chaserY - 0.6;
-        this.burstSparks(hx, hy, 10, '#7cf7ff');
-        this.rings.push({
-          x: hx,
-          y: hy,
+  /** Where moves hit the alien (as drawn). */
+  alienHitPoint(): { x: number; y: number } {
+    return { x: this.faceAt(this.chaserY - 1, 1) + 0.3, y: this.chaserY - 0.6 };
+  }
+
+  /** Moves fly to where the alien is drawn; on a hit, the knockback shows. */
+  private updateAttacks() {
+    for (const a of this.attacks) {
+      const info = MOVES[a.kind];
+      const s = this.time - a.at;
+      // The rocket leaves a smoke trail.
+      if (!a.hit && a.kind === 'rocket') {
+        const to = this.alienHitPoint();
+        const pose = movePose(
+          'rocket',
+          s / info.hitS,
+          { x: a.fromX, y: a.fromY },
+          to
+        );
+        this.dust.push({
+          x: pose.x,
+          y: pose.y,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: 0.3 + Math.random() * 0.4,
           age: 0,
-          life: 0.35,
-          maxScale: 1.8,
-          color: '#7cf7ff',
+          life: 0.5 + Math.random() * 0.3,
+          size: 0.12 + Math.random() * 0.1,
+          g: -0.5,
         });
       }
+      if (a.hit || s < info.hitS) continue;
+      a.hit = true;
+      this.heldKnock = Math.max(0, this.heldKnock - a.knock);
+      this.hitAt = this.time;
+      this.hitFx(a.kind);
     }
-    for (let i = this.bolts.length - 1; i >= 0; i--)
-      if (this.bolts[i]!.hit && this.time - this.bolts[i]!.at > 1)
-        this.bolts.splice(i, 1);
+    for (let i = this.attacks.length - 1; i >= 0; i--) {
+      const a = this.attacks[i]!;
+      if (a.hit && this.time - a.at > MOVES[a.kind].lifeS + 0.1)
+        this.attacks.splice(i, 1);
+    }
+  }
+
+  /** A move lands on the alien: each its own bang. */
+  private hitFx(kind: MoveKind) {
+    const { x, y } = this.alienHitPoint();
+    const ring = (color: string, maxScale: number, life = 0.4) =>
+      this.rings.push({ x, y, age: 0, life, maxScale, color });
+    switch (kind) {
+      case 'wrench':
+        sfx.bonk();
+        this.shake += 0.1;
+        this.burstSparks(x, y, 10, '#7cf7ff');
+        ring('#7cf7ff', 1.8, 0.35);
+        break;
+      case 'slingshot':
+        sfx.bonk();
+        this.shake += 0.08;
+        this.burstSparks(x, y, 8, '#ff6fae');
+        ring('#ff6fae', 1.4, 0.3);
+        break;
+      case 'dropkick':
+        sfx.bonk();
+        sfx.thud(0.8);
+        this.shake += 0.3;
+        this.slowMoLeft = Math.max(this.slowMoLeft, 180);
+        this.burstSparks(x, y, 16, '#ffd84d');
+        ring('#ffd84d', 2.2);
+        break;
+      case 'wreckingball':
+        sfx.crash(2);
+        sfx.bonk();
+        this.shake += 0.4;
+        this.burstSparks(x, y, 18, '#c3a6ff');
+        this.puff(x, y - 0.3, 1.2, 1);
+        ring('#ffffff', 2.4, 0.45);
+        break;
+      case 'rocket':
+        sfx.boom();
+        this.shake += 0.45;
+        this.slowMoLeft = Math.max(this.slowMoLeft, 220);
+        this.burstSparks(x, y, 18, '#ff8a3d');
+        this.burstSparks(x, y, 14, '#ffd84d');
+        this.burstSparks(x, y, 10, '#ff6fae');
+        ring('#ffb347', 3, 0.5);
+        break;
+      case 'anvil':
+        sfx.clang();
+        this.shake += 0.4;
+        this.burstSparks(x, y + 0.3, 14, '#ffffff');
+        ring('#ffffff', 2, 0.4);
+        break;
+    }
   }
 
   /** Danger, heartbeat and growls: the chase you can hear. */
@@ -627,7 +704,13 @@ export class Run {
   /** A piece is coming: hop off the edge and hang on the side. */
   private pipDuck() {
     const s = this.pip.state;
-    if (s === 'stand' || s === 'cheer' || s === 'mantle' || s === 'grapple')
+    if (
+      s === 'stand' ||
+      s === 'cheer' ||
+      s === 'mantle' ||
+      s === 'grapple' ||
+      s === 'dive'
+    )
       this.pipBegin('duck', FEEL.pipDuckMs / 1000);
   }
 
@@ -723,6 +806,25 @@ export class Run {
         } else this.pipLand();
         break;
       }
+      case 'dive': {
+        // DROP KICK: slide down the side to the alien, kick, zip back up.
+        const hang = this.hangSpot();
+        const hitS = MOVES.dropkick.hitS;
+        const low = Math.min(hang.feet, this.chaserY - 0.75);
+        let feet: number;
+        if (t < hitS) feet = p.fromFeet + (low - p.fromFeet) * smooth(t / hitS);
+        else if (t < hitS + DIVE_HOLD_S) feet = low;
+        else {
+          const u = Math.min(1, (t - hitS - DIVE_HOLD_S) / DIVE_UP_S);
+          feet = low + (hang.feet - low) * (1 - (1 - u) ** 3);
+        }
+        p.feet = feet;
+        p.x = this.faceAt(feet + PIP_HANG - 0.4, 1) + PIP_OUT;
+        p.z = Z_SIDE;
+        if (t >= hitS + DIVE_HOLD_S + DIVE_UP_S)
+          this.pipBegin('mantle', FEEL.pipMantleMs / 1000);
+        break;
+      }
       case 'kick':
         // Pip stays put and kicks; then back on top.
         if (k >= 1) {
@@ -813,10 +915,17 @@ export class Run {
 
     if (e.result === 'perfect') {
       sfx.chime(e.combo);
+      const move = moveFor(e.combo, e.index);
       if (e.lifeGained) {
         this.pop({ id: ++this.popId, kind: 'life', lives: e.lives });
         sfx.life();
-      } else this.pop({ id: ++this.popId, kind: 'perfect', combo: e.combo });
+      } else
+        this.pop({
+          id: ++this.popId,
+          kind: 'perfect',
+          combo: e.combo,
+          move: e.knock > 0 ? MOVES[move].label : '',
+        });
       this.burstSparks(
         p.x,
         p.y + p.h * 0.5,
@@ -832,16 +941,24 @@ export class Run {
         color: e.combo >= 5 ? '#7cf7ff' : '#ffe066',
       });
       if (e.combo >= FEEL.slowMoCombo) this.slowMoLeft = FEEL.slowMoMs;
-      // Pip grabs a bolt off the new block and throws it at the alien.
-      if (e.knock > 0)
-        this.bolts.push({
+      // Pip fights back: a different move every PERFECT (moves.ts).
+      if (e.knock > 0) {
+        this.attacks.push({
+          kind: move,
           fromX: this.pip.x,
           fromY: this.pip.feet + 0.8,
           at: this.time,
           knock: e.pushBack,
           hit: false,
         });
-    }
+        sfx.launch(move);
+      }
+    } else if (
+      e.result === 'land' &&
+      !e.bump &&
+      Math.abs(e.offset) < NICE_OFFSET * e.w
+    )
+      this.pop({ id: ++this.popId, kind: 'nice' });
     if (e.toppled.length)
       this.topple(e.toppled, e.toppleDir, e.outcome === 'running');
     else if (e.bump && !e.rescued)
@@ -851,6 +968,16 @@ export class Run {
         warn: e.outcome === 'running',
       });
     this.pipToTop(e, e.result === 'perfect');
+    // DROP KICK: Pip goes down after the alien instead of climbing at once.
+    if (
+      e.result === 'perfect' &&
+      e.knock > 0 &&
+      moveFor(e.combo, e.index) === 'dropkick' &&
+      (this.pip.state === 'climb' || this.pip.state === 'mantle')
+    ) {
+      sfx.grapple();
+      this.pipBegin('dive', 0);
+    }
     // A life took the hit: Pip kicks the alien away.
     if (e.rescued) this.kick(e.t);
     this.afterLanding(e);
@@ -859,7 +986,9 @@ export class Run {
   private afterLanding(e: DropEvent) {
     // The rush: the alien just got faster. Say so, loudly.
     if (e.levelUp && e.outcome === 'running') {
-      this.pop({ id: ++this.popId, kind: 'speed', level: e.level });
+      // A PERFECT's pop (and its move) matters more: the pill says it too.
+      if (e.result !== 'perfect')
+        this.pop({ id: ++this.popId, kind: 'speed', level: e.level });
       sfx.sting(this.chaser);
       this.shake += 0.2;
     }

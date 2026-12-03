@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { Group, Mesh } from 'three';
 import type { Run } from './run';
 import { pipCatch } from './catchScene';
+import { MOVES } from './moves';
 import { toonify } from './toon';
 
 // Pip, drawn to match the key art (assets/pip.png): a chibi climber with a
@@ -133,6 +134,12 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     if (s === 'fall') tilt = Math.sin(now * 18) * 0.35;
     if (s === 'caught') tilt = Math.sin(now * 4) * 0.2;
     if (s === 'grapple') sy += 0.15;
+    // DROP KICK: feet first down the side, the kick, then up the line.
+    const diveHit = MOVES.dropkick.hitS;
+    if (s === 'dive') {
+      tilt = t < diveHit ? -0.5 : t < diveHit + 0.12 ? -0.85 : -0.15;
+      sy += t < diveHit ? -0.05 : 0.1;
+    }
     // A life spent: lean back and kick the alien away.
     if (s === 'kick') {
       tilt = -Math.sin(k * Math.PI) * 0.45;
@@ -155,6 +162,7 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
     let right: number;
     if (s === 'hang' || s === 'duck' || s === 'grapple') left = right = 2.85;
     else if (s === 'kick') left = right = 1.7;
+    else if (s === 'dive') left = right = t < diveHit + 0.12 ? 2.2 : 2.95;
     else if (s === 'climb') {
       const reach = Math.sin(k * Math.PI * 2);
       left = 2.75 + reach * 0.4;
@@ -194,6 +202,10 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       rx = -lx;
     } else if (s === 'cheer') {
       lx = rx = Math.sin(Math.min(1, t / 0.6) * Math.PI) * 0.4;
+    } else if (s === 'dive') {
+      // Both feet first, then one snaps out into the alien.
+      lx = t < diveHit ? 0.5 : t < diveHit + 0.12 ? 1.7 : 0.2;
+      rx = t < diveHit ? 0.5 : -0.3;
     } else if (s === 'kick') {
       // One leg snaps out hard, the other braces.
       lx = Math.sin(Math.min(1, k * 1.6) * Math.PI) * 1.6;
@@ -204,7 +216,8 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
 
     // Face: blink, wide eyes when scared, happy squint on a cheer.
     const blinking = now % 3.7 < 0.12;
-    const happy = s === 'cheer' || s === 'grapple' || s === 'kick';
+    const happy =
+      s === 'cheer' || s === 'grapple' || s === 'kick' || s === 'dive';
     const scared = p.panic || s === 'fall' || s === 'caught';
     eyes.current?.scale.set(
       scared ? 1.2 : 1,
@@ -218,7 +231,9 @@ export const Pip = ({ runRef }: { runRef: { current: Run } }) => {
       ohh.current.visible = scared;
       ohh.current.scale.setScalar(1 + Math.sin(now * 9) * 0.15);
     }
-    if (line.current) line.current.visible = s === 'grapple';
+    if (line.current)
+      line.current.visible =
+        s === 'grapple' || (s === 'dive' && t > diveHit + 0.12);
     if (sweat.current) {
       sweat.current.visible = p.panic && s !== 'caught';
       sweat.current.position.y = 0.92 - ((now * 0.8) % 0.25);

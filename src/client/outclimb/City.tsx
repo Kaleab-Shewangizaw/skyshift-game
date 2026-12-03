@@ -1,16 +1,14 @@
-import { useFrame } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   CanvasTexture,
   RepeatWrapping,
   SRGBColorSpace,
   type Group,
-  type Mesh,
 } from 'three';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { makeRng } from '../../shared/rng';
 import { BUILDING_LOOKS, GROUND, STREET } from './looks';
-import type { BuildingInfo, Run } from './run';
+import type { BuildingInfo } from './run';
 import { INK, toonify } from './toon';
 
 // The city: the building Pip's tower stands on (body, windows, roof) and the
@@ -124,51 +122,3 @@ export const Backdrop = () => (
     <meshBasicMaterial color={STREET} />
   </mesh>
 );
-
-/** Bolts in flight, from Pip to the alien. */
-export const Bolts = ({ runRef }: { runRef: { current: Run } }) => {
-  const refs = useRef<(Mesh | null)[]>([]);
-  useFrame(() => {
-    const run = runRef.current;
-    refs.current.forEach((m, i) => {
-      if (!m) return;
-      const b = run.bolts[i];
-      if (!b || b.hit) {
-        m.visible = false;
-        return;
-      }
-      const k = Math.min(1, ((run.time - b.at) * 1000) / FEEL.boltMs);
-      const toX = run.faceAt(run.chaserY - 1, 1) + 0.3;
-      const toY = run.chaserY - 0.6;
-      m.visible = true;
-      m.position.set(
-        b.fromX + (toX - b.fromX) * k,
-        b.fromY + (toY - b.fromY) * k + Math.sin(k * Math.PI) * 1.4,
-        0.8
-      );
-      m.rotation.z = k * 20;
-    });
-  });
-  return (
-    <group>
-      {Array.from({ length: 6 }, (_, i) => (
-        <mesh
-          key={i}
-          ref={(m) => {
-            refs.current[i] = m;
-          }}
-          visible={false}
-        >
-          <cylinderGeometry args={[0.1, 0.1, 0.16, 6]} />
-          <meshStandardMaterial
-            color="#d9d9d9"
-            metalness={0.8}
-            roughness={0.3}
-            emissive="#ffd84d"
-            emissiveIntensity={0.4}
-          />
-        </mesh>
-      ))}
-    </group>
-  );
-};

@@ -13,7 +13,8 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import type { Chaser } from '../../shared/outclimb/daily';
 import { ChaserView } from './Chaser';
 import { Pip } from './Pip';
-import { Backdrop, Bolts, BuildingBody } from './City';
+import { Backdrop, BuildingBody } from './City';
+import { MoveFx } from './MoveFx';
 import { GROUND } from './looks';
 import type { BuildingInfo, PieceInfo, Run } from './run';
 import { Junk } from './Junk';
@@ -526,7 +527,7 @@ export const Scene = ({
     <Backdrop />
     <BuildingBody key={runKey} b={building} />
     <ChaserView runRef={runRef} kind={chaser} />
-    <Bolts runRef={runRef} />
+    <MoveFx runRef={runRef} />
     <Pip runRef={runRef} />
     <Crane runRef={runRef} nextIndex={nextIndex} />
     {pieces.map((p) => (
