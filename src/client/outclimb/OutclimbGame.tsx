@@ -37,6 +37,7 @@ import {
   CrownIcon,
   HeartIcon,
   HeightIcon,
+  PauseIcon,
   SoundOffIcon,
   SoundOnIcon,
   SpeedIcon,
@@ -434,6 +435,7 @@ export const OutclimbGame = (props: GameProps) => {
   );
   const [runKey, setRunKey] = useState(0);
   const [muted, setMutedState] = useState(isMuted);
+  const [paused, setPaused] = useState(false);
   // "How to stack" comes up once by itself, then from the menu.
   const [howTo, setHowTo] = useState(() => !howToSeen());
   const closeHowTo = () => {
@@ -529,13 +531,14 @@ export const OutclimbGame = (props: GameProps) => {
     setEndShown(false);
     setHud(EMPTY_HUD);
     setRunKey((k) => k + 1);
+    setPaused(false);
     setMode({ kind: 'play', official: asOfficial });
     next.start();
   };
 
   /** The one control: tap drops; after a practice run, starts another. */
   const tap = () => {
-    if (!playing) return;
+    if (!playing || paused) return;
     unlockAudio();
     if (ended) {
       // Let the catch scene play; once the card is up, a tap goes again.
@@ -619,9 +622,28 @@ export const OutclimbGame = (props: GameProps) => {
     return () => cancelAnimationFrame(raf);
   }, [run]);
 
-  // Desktop: space or arrow-down taps too.
+  // A run can be paused while it's going (not during the catch scene).
+  const canPause = playing && !ended;
+
+  // Scrolling away or switching tabs pauses, so the alien doesn't climb on
+  // while nobody is looking.
+  useEffect(() => {
+    if (!canPause) return;
+    const onHide = () => {
+      if (document.hidden) setPaused(true);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [canPause]);
+
+  // Desktop: space or arrow-down taps too; Escape or P pauses.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
+        if (canPause) setPaused((p) => !p);
+        return;
+      }
+      if (paused) return;
       if (e.key !== ' ' && e.key !== 'ArrowDown') return;
       e.preventDefault();
       tap();
@@ -651,7 +673,7 @@ export const OutclimbGame = (props: GameProps) => {
           chaser={chaser}
           building={run.building}
           runKey={runKey}
-          paused={!playing}
+          paused={!playing || paused}
           insetTop={insets.top}
           insetBottom={insets.bottom}
         />
@@ -733,14 +755,26 @@ export const OutclimbGame = (props: GameProps) => {
             )}
           </div>
         </div>
-        <button
-          className="hud-glass pointer-events-auto flex h-10 w-10 items-center justify-center text-lg"
-          onPointerDown={stop}
-          onClick={toggleMute}
-          aria-label={muted ? 'Unmute' : 'Mute'}
-        >
-          {muted ? <SoundOffIcon size={22} /> : <SoundOnIcon size={22} />}
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            className="hud-glass pointer-events-auto flex h-10 w-10 items-center justify-center text-lg"
+            onPointerDown={stop}
+            onClick={toggleMute}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+          >
+            {muted ? <SoundOffIcon size={22} /> : <SoundOnIcon size={22} />}
+          </button>
+          {canPause && (
+            <button
+              className="hud-glass pointer-events-auto flex h-10 w-10 items-center justify-center text-lg"
+              onPointerDown={stop}
+              onClick={() => setPaused(true)}
+              aria-label="Pause"
+            >
+              <PauseIcon size={22} />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 top-[22%] flex justify-center">
@@ -931,7 +965,46 @@ export const OutclimbGame = (props: GameProps) => {
         </div>
       )}
 
-      {howTo && mode.kind === 'menu' && <HowToStack onClose={closeHowTo} />}
+      {paused && canPause && !howTo && (
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center bg-black/45 p-6"
+          onPointerDown={stop}
+        >
+          <div className="card sheet-in w-full max-w-xs p-5 text-center">
+            <h2 className="text-2xl font-black text-stone-800">Paused</h2>
+            <p className="mt-1 text-sm font-bold text-stone-600">
+              Pip is holding on. The alien is waiting too.
+            </p>
+            <button
+              className="btn3d btn-orange mt-4 min-h-12 w-full text-lg font-black"
+              onClick={() => setPaused(false)}
+            >
+              Resume
+            </button>
+            <button
+              className="mt-3 text-sm font-bold text-stone-500 underline"
+              onClick={() => setHowTo(true)}
+            >
+              How to stack
+            </button>
+            {!official && (
+              <button
+                className="ml-4 mt-3 text-sm font-bold text-stone-500 underline"
+                onClick={() => {
+                  setPaused(false);
+                  setMode({ kind: 'menu' });
+                }}
+              >
+                Quit practice
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {howTo && (mode.kind === 'menu' || paused) && (
+        <HowToStack onClose={closeHowTo} />
+      )}
 
       {mode.kind === 'result' && (
         <div

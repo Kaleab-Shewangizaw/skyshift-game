@@ -65,6 +65,32 @@ export const StarEmptyIcon = ({ size = 20, className, ...rest }: IconProps) => (
   </svg>
 );
 
+/** Two bars: pause. */
+export const PauseIcon = ({ size = 22, className, ...rest }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    className={className}
+    {...rest}
+  >
+    {[16, 37].map((x) => (
+      <rect
+        key={x}
+        x={x}
+        y={13}
+        width={11}
+        height={38}
+        rx={4}
+        fill="#fff4dc"
+        stroke={NAVY}
+        strokeWidth="4.2"
+      />
+    ))}
+  </svg>
+);
+
 export const SoundOnIcon = ({ size = 22, className, ...rest }: IconProps) => (
   <svg
     width={size}
