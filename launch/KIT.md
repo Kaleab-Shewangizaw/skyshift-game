@@ -125,7 +125,7 @@ Good luck, and keep Pip climbing.
 | Field                          | File or text                                                         |
 | ------------------------------ | -------------------------------------------------------------------- |
 | Promotional icon               | `launch/promo-icon-512.png`                                          |
-| Featuring asset (MP4)          | `launch/featuring-1500x1000.mp4` (22 s, 1500x1000, 2.6 MB, no sound) |
+| Featuring asset (MP4)          | `launch/featuring-1500x1000.mp4` (13 s, 1500x1000, 2.5 MB, no sound) |
 | Fallback asset                 | `launch/featuring-fallback-1500x1000.jpg` (a still of the video)     |
 | Tile image                     | `launch/tile-560x256.png`                                            |
 | Featuring description (35 max) | `Stack fast. Outclimb the alien!` (31)                               |
