@@ -21,8 +21,12 @@ export const SIM = {
   /** Landing within this fraction of the piece's width = PERFECT (snaps centred). */
   perfectThreshold: 0.05,
 
-  /** Only the top this-many pieces can topple; below that, it's settled. */
-  settleWindow: 8,
+  /**
+   * Only the top this-many pieces can topple: a piece with this many on top
+   * of it has settled into solid ground, so an old lean is forgiven after a
+   * few drops.
+   */
+  settleWindow: 3,
 
   // --- Pieces and base ---
   blockW: 2.0,
@@ -40,9 +44,9 @@ export const SIM = {
 
   // --- The rush: it only gets faster ---
   /** Every this many blocks dropped, the alien speeds up a level... */
-  rushLevelBlocks: 8,
+  rushLevelBlocks: 5,
   /** ...by this much per level (0.15 = +15% of its base speed)... */
-  rushPerLevel: 0.12,
+  rushPerLevel: 0.2,
   /** ...up to this many levels. */
   rushMaxLevel: 40,
 
@@ -55,8 +59,6 @@ export const SIM = {
   closeGap: 1.5,
   /** ...and a bump while it's closer than this catches Pip, metres. */
   hotGap: 2.2,
-  /** A landing this far off-centre (fraction of the piece's width) is a bump. */
-  bumpOffset: 0.35,
   /**
    * Chaser speed by UTC weekday, Sunday first: Mon/Tue easy, Wed–Fri medium,
    * Sat hard, Sun hardest. Multiplies every chaser's climb rate.

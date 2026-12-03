@@ -172,7 +172,8 @@ void test('only the top of the tower can topple: lower down has settled', () => 
     const e = dropAt(tower, (tower.stack.at(-1)?.x ?? 0) + 0.2);
     assert.equal(e.toppled.length, 0, `drop ${i}`);
   }
-  assert.ok(tower.stack.at(-1)!.x > SIM.baseW);
+  // The top is well past the roof's edge: the old rule would have toppled.
+  assert.ok(tower.stack.at(-1)!.x > SIM.baseW / 2 + 1);
   assert.equal(tower.stack.length, SIM.settleWindow + 12);
 });
 
@@ -187,6 +188,18 @@ void test('a bad drop can still topple the live top of the tower', () => {
   assert.ok(e.toppled.length > 0);
   // Never more than the live window goes.
   assert.ok(e.toppled.length <= SIM.settleWindow + 1);
+});
+
+void test('a lean is forgiven once a few pieces sit on top of it', () => {
+  const tower = new Tower(config);
+  dropAt(tower, 0);
+  const off = dropAt(tower, 0.9);
+  assert.ok(Math.abs(off.lean) > 0.5);
+  let e = off;
+  for (let i = 0; i < SIM.settleWindow; i++)
+    e = dropAt(tower, tower.stack.at(-1)!.x);
+  assert.equal(e.toppled.length, 0);
+  assert.ok(Math.abs(e.lean) < 1e-9);
 });
 
 void test('lean grows as the stack drifts to one side', () => {
@@ -247,43 +260,48 @@ void test('the gloop climbs steadily from its start', () => {
   );
 });
 
-/** A sloppy landing: it lands, but far enough off-centre to be a bump. */
-const SLOPPY = SIM.blockW * (SIM.bumpOffset + 0.05);
+/** Far enough off the top piece to miss it. */
+const MISS = 2.3;
+/** Off-centre, but it stays on (more than a third of it hangs over). */
+const SLOPPY = SIM.blockW * 0.45;
 
-void test('a sloppy landing is a bump: the alien jumps right behind Pip', () => {
+void test('a piece that stays on is never a bump, however far off-centre', () => {
   const tower = gloop();
   dropAt(tower, 0);
   const e = dropAt(tower, SLOPPY);
   assert.equal(e.result, 'land');
+  assert.equal(e.toppled.length, 0);
+  assert.ok(!e.bump);
+  assert.equal(e.gain, 0);
+  assert.equal(e.combo, 0);
+});
+
+void test('a miss is a bump: the alien jumps right behind Pip', () => {
+  const tower = gloop();
+  dropAt(tower, 0);
+  const e = dropAt(tower, MISS);
+  assert.equal(e.result, 'miss');
   assert.ok(e.bump);
   assert.ok(e.gain > 0);
   assert.equal(e.outcome, 'running');
   assert.ok(Math.abs(e.height - e.chaserY - SIM.closeGap) < 1e-9);
 });
 
-void test('a small wobble is not a bump', () => {
+void test('a topple is a bump', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  const e = dropAt(tower, SIM.blockW * (SIM.bumpOffset - 0.1));
-  assert.equal(e.result, 'land');
-  assert.ok(!e.bump);
-  assert.equal(e.gain, 0);
-});
-
-void test('a miss is a bump too', () => {
-  const tower = gloop();
-  dropAt(tower, 0);
-  const e = dropAt(tower, 2.3);
-  assert.equal(e.result, 'miss');
+  let e = dropAt(tower, 0.9);
+  for (let i = 0; i < 4 && !e.toppled.length; i++)
+    e = dropAt(tower, tower.stack.at(-1)!.x + 0.9);
+  assert.ok(e.toppled.length > 0);
   assert.ok(e.bump);
-  assert.ok(Math.abs(e.height - e.chaserY - SIM.closeGap) < 1e-9);
 });
 
 void test('a second bump while it is right behind catches Pip on the spot', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  dropAt(tower, SLOPPY);
-  const e = dropAt(tower, 2.3 * -1);
+  dropAt(tower, MISS);
+  const e = dropAt(tower, -MISS);
   assert.ok(e.bump);
   assert.equal(e.outcome, 'caught');
   assert.equal(tower.endT, e.t);
@@ -292,13 +310,13 @@ void test('a second bump while it is right behind catches Pip on the spot', () =
 void test('clean blocks get Pip out of reach again', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  dropAt(tower, SLOPPY);
-  // Two PERFECTs back on top of the sloppy block.
+  dropAt(tower, MISS);
+  // Two PERFECTs after the miss.
   for (let i = 0; i < 2; i++) dropAt(tower, tower.stack.at(-1)!.x);
   const t = tower.nextDropAt;
   assert.ok(tower.height - tower.chaserY(t) >= SIM.hotGap);
   // Now a bump is survivable.
-  const e = dropAt(tower, tower.stack.at(-1)!.x + SLOPPY);
+  const e = dropAt(tower, tower.stack.at(-1)!.x + MISS);
   assert.ok(e.bump);
   assert.equal(e.outcome, 'running');
 });
@@ -323,7 +341,7 @@ void test('it is never further below Pip than the leash', () => {
 void test('a PERFECT stuns the alien and knocks it back down', () => {
   const tower = gloop();
   dropAt(tower, 0);
-  dropAt(tower, SLOPPY);
+  dropAt(tower, MISS);
   const t = timeFor(tower, tower.stack.at(-1)!.x);
   const before = tower.chaserY(t);
   const e = tower.drop(t);
@@ -459,7 +477,7 @@ void test('balance: everyone gets caught in the end, even a 95% player', () => {
     assert.equal(r.outcome, 'caught', d);
     // ...within a few minutes (lives stretch a strong run): a rush, not a
     // marathon.
-    assert.ok((r.endT ?? Infinity) < 8 * 60_000, d);
+    assert.ok((r.endT ?? Infinity) < 6 * 60_000, d);
   }
 });
 
@@ -520,7 +538,10 @@ void test('a grapple burst every few combo steps knocks the alien further back',
 
 // --- Lives ---
 
-/** A sloppy drop (a bump) on one side of the top piece. */
+/** A miss (a bump) on one side of the top piece. */
+const miss = (tower: Tower, dir = 1) =>
+  dropAt(tower, (tower.stack.at(-1)?.x ?? 0) + dir * MISS);
+/** An off-centre landing on one side of the top piece (not a bump). */
 const sloppy = (tower: Tower, dir = 1) =>
   dropAt(tower, (tower.stack.at(-1)?.x ?? 0) + dir * SLOPPY);
 
@@ -539,7 +560,7 @@ void test('every few PERFECTs in a row earn a life, up to the most Pip can hold'
   assert.equal(tower.lives, SIM.maxLives);
 });
 
-void test('a sloppy drop resets the streak toward the next life', () => {
+void test('an off-centre drop resets the streak toward the next life', () => {
   const tower = gloop();
   perfects(tower, SIM.lifeEvery - 1);
   sloppy(tower);
@@ -571,8 +592,8 @@ void test('a bump right behind Pip costs a life instead of the run', () => {
   const tower = gloop();
   perfects(tower, SIM.lifeEvery);
   // Two bumps: the first brings it right behind, the second would end it.
-  sloppy(tower, 1);
-  const e = sloppy(tower, -1);
+  miss(tower, 1);
+  const e = miss(tower, -1);
   assert.ok(e.bump && e.rescued);
   assert.equal(e.outcome, 'running');
   assert.equal(tower.lives, 0);

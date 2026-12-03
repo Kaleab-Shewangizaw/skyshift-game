@@ -18,7 +18,8 @@ import { SIM } from './tuning.ts';
 //
 // Pip stands on top of the tower, and an alien climbs after Pip in its own
 // gait (see chasers.ts). Every block the player loses (a miss or a topple)
-// lets it jump closer; every PERFECT stuns it and knocks it down (more with
+// is a bump and lets it jump closer; a piece that stays on is never a bump,
+// however far off-centre; every PERFECT stuns it and knocks it down (more with
 // the combo, and a grapple burst every few). Being caught is worked out from
 // time alone, so it happens even if the player stops tapping.
 //
@@ -435,11 +436,9 @@ export class Tower {
     }
     this.lean = stability(this.stack).lean;
 
-    // A bump: a lost block, or a landing so sloppy Pip stumbles.
-    const bump =
-      result === 'miss' ||
-      toppled.length > 0 ||
-      (result === 'land' && Math.abs(offset) > SIM.bumpOffset * w);
+    // A bump: a lost block (a miss, or pieces toppling off). Anything that
+    // stays on the tower is fine, however far off-centre.
+    const bump = result === 'miss' || toppled.length > 0;
 
     // Settle where the chaser got to. Then a bump brings it right behind
     // Pip (or, if it already was, it has Pip); a PERFECT stuns it and knocks
