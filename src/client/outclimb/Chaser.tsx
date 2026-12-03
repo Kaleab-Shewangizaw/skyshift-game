@@ -359,9 +359,14 @@ const Swarm = ({ runRef }: { runRef: RunRef }) => {
         loose.z + (around.z - loose.z) * ring
       );
     });
-    const flap = now * (34 + ring * 20);
+    // Wings beat up and down (they're flat and face the camera, so a
+    // twist about y barely showed). A quick downstroke, a slower lift.
+    const flap = now * (22 + ring * 12);
     wings.current.forEach((w, i) => {
-      if (w) w.rotation.y = Math.sin(flap + i) * 0.9;
+      if (!w) return;
+      const a = flap + Math.floor(i / 2) * 1.3;
+      const beat = Math.sin(a) + 0.3 * Math.sin(2 * a);
+      w.rotation.z = beat * 0.75 + 0.1;
     });
   });
   return (
