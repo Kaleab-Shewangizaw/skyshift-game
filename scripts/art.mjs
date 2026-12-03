@@ -183,6 +183,71 @@ const rowSpan = (px, w, h, x0, x1) => {
   return [top, bot];
 };
 
+/**
+ * Poses by connected shape, for sheets where poses share columns without
+ * touching. The `want` biggest shapes are the poses; smaller bits (stars,
+ * drips) join the nearest one. Null if it doesn't come out to `want`.
+ */
+const splitShapes = (px, w, h, want) => {
+  const label = new Int32Array(w * h).fill(-1);
+  const shapes = [];
+  for (let p = 0; p < w * h; p++) {
+    if (label[p] >= 0 || px[p * 4 + 3] <= 40) continue;
+    const id = shapes.length;
+    const box = { x0: w, x1: -1, y0: h, y1: -1, n: 0, id };
+    const stack = [p];
+    label[p] = id;
+    while (stack.length) {
+      const q = stack.pop();
+      const x = q % w;
+      const y = (q - x) / w;
+      box.n++;
+      if (x < box.x0) box.x0 = x;
+      if (x > box.x1) box.x1 = x;
+      if (y < box.y0) box.y0 = y;
+      if (y > box.y1) box.y1 = y;
+      for (const r of [
+        x > 0 ? q - 1 : -1,
+        x < w - 1 ? q + 1 : -1,
+        y > 0 ? q - w : -1,
+        y < h - 1 ? q + w : -1,
+      ])
+        if (r >= 0 && label[r] < 0 && px[r * 4 + 3] > 40) {
+          label[r] = id;
+          stack.push(r);
+        }
+    }
+    shapes.push(box);
+  }
+  const bySize = [...shapes].sort((a, b) => b.n - a.n);
+  const poses = bySize.slice(0, want);
+  if (poses.length < want) return null;
+  // The smallest pose must clearly be a body, not a stray bit.
+  const rest = bySize.slice(want);
+  if (rest.length && rest[0].n * 4 > poses[want - 1].n) return null;
+  const owner = new Map(poses.map((s) => [s.id, s]));
+  const members = new Map(poses.map((s) => [s.id, new Set([s.id])]));
+  const mid = (s) => [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2];
+  for (const bit of rest) {
+    const [bx, by] = mid(bit);
+    let best = poses[0];
+    for (const s of poses) {
+      const [sx, sy] = mid(s);
+      const [cx, cy] = mid(best);
+      if (Math.hypot(sx - bx, sy - by) < Math.hypot(cx - bx, cy - by)) best = s;
+    }
+    members.get(best.id).add(bit.id);
+    const o = owner.get(best.id);
+    o.x0 = Math.min(o.x0, bit.x0);
+    o.x1 = Math.max(o.x1, bit.x1);
+    o.y0 = Math.min(o.y0, bit.y0);
+    o.y1 = Math.max(o.y1, bit.y1);
+  }
+  return poses
+    .sort((a, b) => a.x0 - b.x0)
+    .map((s) => ({ ...s, keep: (q) => members.get(s.id).has(label[q]) }));
+};
+
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
 const main = async () => {
@@ -208,16 +273,20 @@ const main = async () => {
     const runs = spec.strip
       ? [[0, w - 1]]
       : splitColumns(px, w, h, spec.frames);
-    if (runs.length < spec.frames) {
-      console.warn(
-        `! ${key}: found ${runs.length} of ${spec.frames} poses. Make sure the poses don't touch, then regenerate.`
-      );
-      continue;
-    }
-    const boxes = runs.map(([x0, x1]) => {
+    let boxes = runs.map(([x0, x1]) => {
       const [y0, y1] = rowSpan(px, w, h, x0, x1);
-      return { x0, x1, y0, y1 };
+      return { x0, x1, y0, y1, keep: null };
     });
+    if (runs.length < spec.frames) {
+      const shapes = splitShapes(px, w, h, spec.frames);
+      if (!shapes) {
+        console.warn(
+          `! ${key}: found ${runs.length} of ${spec.frames} poses. Make sure the poses don't touch, then regenerate.`
+        );
+        continue;
+      }
+      boxes = shapes;
+    }
     const largest = Math.max(
       ...boxes.map((b) => Math.max(b.x1 - b.x0 + 1, b.y1 - b.y0 + 1))
     );
@@ -229,13 +298,11 @@ const main = async () => {
       const bh = b.y1 - b.y0 + 1;
       const crop = new Uint8ClampedArray(bw * bh * 4);
       for (let y = 0; y < bh; y++)
-        crop.set(
-          px.subarray(
-            ((b.y0 + y) * w + b.x0) * 4,
-            ((b.y0 + y) * w + b.x1 + 1) * 4
-          ),
-          y * bw * 4
-        );
+        for (let x = 0; x < bw; x++) {
+          const q = (b.y0 + y) * w + b.x0 + x;
+          if (b.keep && !b.keep(q)) continue;
+          crop.set(px.subarray(q * 4, q * 4 + 4), (y * bw + x) * 4);
+        }
       const ow = Math.max(1, Math.round(bw * scale));
       const oh = Math.max(1, Math.round(bh * scale));
       const file = `${name}-${i}.png`;

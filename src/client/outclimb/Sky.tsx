@@ -422,7 +422,7 @@ export const Sky = ({
         art="skyline-far"
         z={-80}
         parallax={0.75}
-        height={44}
+        height={24}
         span={264}
       />
     ) : (
@@ -442,7 +442,7 @@ export const Sky = ({
         art="skyline-mid"
         z={-45}
         parallax={0.55}
-        height={30}
+        height={15}
         span={180}
       />
     ) : (
