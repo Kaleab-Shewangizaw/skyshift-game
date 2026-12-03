@@ -20,6 +20,12 @@ Mod Tools → Community appearance (or "Look and feel"):
 - **Banner:** `launch/banner-1920x384.png` on desktop and
   `launch/banner-mobile-1600x480.png` on mobile, if it asks for one.
 
+- **Key color:** `#C94A12`, a deeper version of the game's orange button. White
+  text stays readable on it (contrast 4.7:1); the lighter `#FF8A3D` is too
+  faint.
+- **Banner background color** (if asked): `#6F6AE0`, the top of the banner's
+  sky. Leave the page background as Reddit's default.
+
 They're built from the game's art by `node scripts/brand.cjs`; run it again
 after the art changes.
 
