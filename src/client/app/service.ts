@@ -4,18 +4,25 @@ import type {
   Attempt,
   DaySummary,
   GameResult,
+  StartResponse,
   StateResponse,
   SubmitRequest,
   SubmitResponse,
 } from '../../shared/api';
 import { isDateKey, utcDateKey } from '../../shared/day';
-import { isGameId, type GameId } from '../../shared/games';
+import {
+  OFFICIAL_RUNS_PER_DAY,
+  isGameId,
+  type GameId,
+} from '../../shared/games';
 import { scoreInput } from '../../shared/scoring';
 import { dayStars } from '../../shared/outclimb/bots';
 import { dailyConfig } from '../../shared/outclimb/daily';
 
 export type Service = {
   state(): Promise<StateResponse>;
+  /** Uses up one of today's official runs. */
+  start(): Promise<StartResponse>;
   submit(req: SubmitRequest): Promise<SubmitResponse>;
   share(): Promise<ActionResponse>;
   join(): Promise<ActionResponse>;
@@ -70,6 +77,7 @@ const request = async <T>(path: string, body?: unknown): Promise<T> => {
 
 export const createServerService = (): Service => ({
   state: () => request('/api/state'),
+  start: () => request('/api/start', {}),
   submit: (req) => request('/api/submit', req),
   share: () => request('/api/share', {}),
   join: () => request('/api/join', {}),
@@ -94,6 +102,39 @@ const localDate = (): string => {
 
 const storeKey = (game: GameId, dateKey: string) =>
   `bakeoff:local:${game}:${dateKey}`;
+const runsStoreKey = (game: GameId, dateKey: string) =>
+  `bakeoff:local-runs:${game}:${dateKey}`;
+
+/** Official runs started (`started`) and submitted (`done`) on a day. */
+type LocalRuns = { started: number; done: number };
+
+const readRuns = (game: GameId, dateKey: string): LocalRuns => {
+  try {
+    const v: unknown = JSON.parse(
+      localStorage.getItem(runsStoreKey(game, dateKey)) ?? 'null'
+    );
+    if (
+      typeof v === 'object' &&
+      v !== null &&
+      'started' in v &&
+      'done' in v &&
+      typeof v.started === 'number' &&
+      typeof v.done === 'number'
+    )
+      return { started: v.started, done: v.done };
+  } catch {
+    // Unreadable: start over.
+  }
+  return { started: 0, done: 0 };
+};
+
+const writeLocal = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage blocked: it won't persist.
+  }
+};
 
 const readLocal = (game: GameId, dateKey: string): Attempt | null => {
   try {
@@ -142,7 +183,8 @@ export const createLocalService = (): Service & { reset(): void } => {
   const game = localGame();
   const dateKey = localDate();
   const today = utcDateKey();
-  let shared = false;
+  /** The score last shared. */
+  let shared = 0;
   let joined = false;
   const state = (): StateResponse => {
     const attempt = readLocal(game, dateKey);
@@ -155,38 +197,63 @@ export const createLocalService = (): Service & { reset(): void } => {
       todayPostUrl: isToday ? null : `?game=${game}`,
       username: 'you',
       attempt,
+      runsLeft: isToday
+        ? Math.max(0, OFFICIAL_RUNS_PER_DAY - readRuns(game, dateKey).started)
+        : 0,
       standing: attempt ? { rank: 1, players: 1, beatPct: 100 } : null,
       summary: localSummary(attempt?.result ?? null, game, dateKey),
       streak: attempt ? { current: 1, best: 1 } : { current: 0, best: 0 },
       joined,
-      shared,
+      shared: attempt !== null && shared >= attempt.score,
     };
   };
   return {
     state: async () => state(),
-    async submit(req) {
-      if (readLocal(game, dateKey))
-        return { ok: false, reason: 'Already played today.', state: state() };
+    async start() {
       if (dateKey !== today)
         return { ok: false, reason: 'This day is over.', state: state() };
+      const runs = readRuns(game, dateKey);
+      if (runs.started >= OFFICIAL_RUNS_PER_DAY)
+        return {
+          ok: false,
+          reason: 'No official runs left today.',
+          state: state(),
+        };
+      writeLocal(runsStoreKey(game, dateKey), {
+        ...runs,
+        started: runs.started + 1,
+      });
+      return { ok: true, state: state() };
+    },
+    async submit(req) {
+      if (dateKey !== today)
+        return { ok: false, reason: 'This day is over.', state: state() };
+      const runs = readRuns(game, dateKey);
+      if (runs.done >= runs.started)
+        return {
+          ok: false,
+          reason: 'That run wasn’t started as an official run.',
+          state: state(),
+        };
       const scored = await scoreInput(req.dateKey, req.input);
       if (!scored.ok)
         return { ok: false, reason: scored.reason, state: state() };
-      const attempt: Attempt = {
-        username: 'you',
-        at: Date.now(),
-        score: scored.score,
-        result: scored.result,
-      };
-      try {
-        localStorage.setItem(storeKey(game, dateKey), JSON.stringify(attempt));
-      } catch {
-        // Storage blocked: the result won't persist.
+      writeLocal(runsStoreKey(game, dateKey), { ...runs, done: runs.done + 1 });
+      const best = readLocal(game, dateKey);
+      const newBest = !best || scored.score > best.score;
+      if (newBest) {
+        const attempt: Attempt = {
+          username: 'you',
+          at: Date.now(),
+          score: scored.score,
+          result: scored.result,
+        };
+        writeLocal(storeKey(game, dateKey), attempt);
       }
-      return { ok: true, state: state() };
+      return { ok: true, state: state(), result: scored.result, newBest };
     },
     async share() {
-      shared = true;
+      shared = readLocal(game, dateKey)?.score ?? 0;
       return { ok: true, message: '(local mode) Would comment as you.' };
     },
     async join() {
@@ -196,6 +263,7 @@ export const createLocalService = (): Service & { reset(): void } => {
     reset() {
       try {
         localStorage.removeItem(storeKey(game, dateKey));
+        localStorage.removeItem(runsStoreKey(game, dateKey));
       } catch {
         // Nothing stored.
       }

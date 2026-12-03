@@ -8,10 +8,18 @@ import type {
   Tower,
 } from '../../shared/api';
 import { addDays } from '../../shared/day';
-import { DAY_TTL_S, attemptsKey, leaderboardKey, streakKey } from './keys';
+import { OFFICIAL_RUNS_PER_DAY } from '../../shared/games';
+import {
+  DAY_TTL_S,
+  attemptsKey,
+  leaderboardKey,
+  runsKey,
+  streakKey,
+} from './keys';
 
-// Generic per-game services: one official attempt per user per day, the day's
-// leaderboard, streaks, and the day's top towers.
+// Per-game services: OFFICIAL_RUNS_PER_DAY official runs per user per day
+// (the best one counts), the day's leaderboard, streaks, and the day's top
+// towers.
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null;
@@ -48,9 +56,57 @@ export const readAttempt = async (
 ): Promise<Attempt | null> =>
   parseAttempt(await redis.hGet(attemptsKey(dateKey), userId));
 
+// ---------------------------------------------------------------------------
+// Official runs: counted when they start, so leaving mid-run still uses one.
+// ---------------------------------------------------------------------------
+
+const toCount = (raw: string | undefined) => {
+  const n = Number(raw ?? 0);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Official runs the user can still start on this day. */
+export const readRunsLeft = async (
+  dateKey: string,
+  userId: string
+): Promise<number> =>
+  Math.max(
+    0,
+    OFFICIAL_RUNS_PER_DAY - toCount(await redis.hGet(runsKey(dateKey), userId))
+  );
+
+/** Use up one official run; false if none are left. */
+export const startRun = async (
+  dateKey: string,
+  userId: string
+): Promise<boolean> => {
+  const key = runsKey(dateKey);
+  const started = await redis.hIncrBy(key, userId, 1);
+  await redis.expire(key, DAY_TTL_S);
+  if (started <= OFFICIAL_RUNS_PER_DAY) return true;
+  await redis.hIncrBy(key, userId, -1);
+  return false;
+};
+
 /**
- * Store the official attempt. HSETNX means that if two submits race, only
- * the first ever counts; returns false if the user already had one.
+ * Match a submitted run to one that was started; false if every started run
+ * was already submitted (so each start scores at most once).
+ */
+export const finishRun = async (
+  dateKey: string,
+  userId: string
+): Promise<boolean> => {
+  const key = runsKey(dateKey);
+  const done = await redis.hIncrBy(key, `${userId}:done`, 1);
+  const started = toCount(await redis.hGet(key, userId));
+  if (done <= started) return true;
+  await redis.hIncrBy(key, `${userId}:done`, -1);
+  return false;
+};
+
+/**
+ * Store an official run. It becomes the user's attempt (and leaderboard
+ * score) if it beats their best so far today. Returns whether it did.
  */
 export const recordAttempt = async (
   dateKey: string,
@@ -58,15 +114,16 @@ export const recordAttempt = async (
   attempt: Attempt
 ): Promise<boolean> => {
   const key = attemptsKey(dateKey);
-  const wrote = await redis.hSetNX(key, userId, JSON.stringify(attempt));
-  if (!wrote) return false;
+  const best = await readAttempt(dateKey, userId);
+  await bumpStreak(dateKey, userId);
+  if (best && best.score >= attempt.score) return false;
   const lb = leaderboardKey(dateKey);
+  await redis.hSet(key, { [userId]: JSON.stringify(attempt) });
   await redis.zAdd(lb, { member: userId, score: attempt.score });
   await Promise.all([
     redis.expire(key, DAY_TTL_S),
     redis.expire(lb, DAY_TTL_S),
   ]);
-  await bumpStreak(dateKey, userId);
   return true;
 };
 

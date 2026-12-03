@@ -10,7 +10,7 @@ export type OutclimbInput = { game: 'outclimb'; dropTimes: number[] };
 export type GameInput = OutclimbInput;
 
 // ---------------------------------------------------------------------------
-// Results (computed by the server, stored once per user per day).
+// Results (computed by the server; each player's best of the day is kept).
 // ---------------------------------------------------------------------------
 
 export type OutclimbResult = {
@@ -76,19 +76,35 @@ export type StateResponse = {
   todayPostUrl: string | null;
   /** null when logged out. */
   username: string | null;
+  /** The viewer's best official run today (their leaderboard score). */
   attempt: Attempt | null;
+  /** Official runs the viewer can still start today (0 on past days). */
+  runsLeft: number;
   standing: Standing | null;
   summary: DaySummary | null;
   streak: Streak;
   /** Whether the viewer already joined through the prompt. */
   joined: boolean;
+  /** Whether the viewer already shared their current best. */
   shared: boolean;
 };
+
+/** POST /api/start: uses up one of today's official runs. */
+export type StartResponse =
+  | { ok: true; state: StateResponse }
+  | { ok: false; reason: string; state: StateResponse | null };
 
 /** POST /api/submit */
 export type SubmitRequest = { dateKey: string; input: GameInput };
 export type SubmitResponse =
-  | { ok: true; state: StateResponse }
+  | {
+      ok: true;
+      state: StateResponse;
+      /** This run, as the server scored it. */
+      result: GameResult;
+      /** It beat the viewer's earlier best today (or was the first). */
+      newBest: boolean;
+    }
   | { ok: false; reason: string; state: StateResponse | null };
 
 /** POST /api/share and POST /api/join */

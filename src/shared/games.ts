@@ -6,6 +6,9 @@ export type GameId = (typeof GAME_IDS)[number];
 
 export const isGameId = (v: unknown): v is GameId => v === 'outclimb';
 
+/** Official runs per player per day; the best one is their score. */
+export const OFFICIAL_RUNS_PER_DAY = 3;
+
 export const GAME_NAMES: Record<GameId, string> = {
   outclimb: 'Outclimb',
 };

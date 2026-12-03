@@ -6,7 +6,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { showLoginPrompt } from '@devvit/web/client';
-import type { SubmitResponse } from '../../shared/api';
+import type { GameResult, SubmitResponse } from '../../shared/api';
+import { OFFICIAL_RUNS_PER_DAY } from '../../shared/games';
 import { dayStars, starTargets, starsFor } from '../../shared/outclimb/bots';
 import {
   CHASERS,
@@ -46,8 +47,9 @@ import {
 } from '../components/Icons';
 import { AlienPortrait, PipCaughtPortrait } from '../components/Portraits';
 
-// One official run per UTC day (the day's config, replayed and scored by the
-// server) and unlimited practice runs (a random seed, never on the board).
+// OFFICIAL_RUNS_PER_DAY official runs per UTC day (the day's config, replayed
+// and scored by the server; the best counts) and unlimited practice runs (a
+// random seed, never on the board).
 
 const POP_COLORS = [
   '#ffffff',
@@ -422,6 +424,17 @@ export const OutclimbGame = (props: GameProps) => {
   const [pop, setPop] = useState<Pop | null>(null);
   const [hud, setHud] = useState<Hud>(EMPTY_HUD);
   const [note, setNote] = useState<string | null>(null);
+  /** The last official run, as the server scored it. */
+  const [lastRun, setLastRun] = useState<{
+    result: GameResult;
+    newBest: boolean;
+    /** No official run had been scored today before this one. */
+    first: boolean;
+  } | null>(null);
+  /** Whether a best existed when the current official run started. */
+  const hadBest = useRef(false);
+  /** Waiting for the server to start an official run. */
+  const [starting, setStarting] = useState(false);
   /** The latest alien sting ("THE SWARM"), keyed so it re-animates. */
   const [sting, setSting] = useState<{ id: number; alien: Chaser } | null>(
     null
@@ -457,7 +470,8 @@ export const OutclimbGame = (props: GameProps) => {
   const dark = useRef<HTMLDivElement>(null);
   const chaser = run.chaser;
   const info = CHASER_INFO[chaser];
-  const canOfficial = state.isToday && !state.attempt;
+  const canOfficial = state.isToday && state.runsLeft > 0;
+  const runsLabel = `Official run (${state.runsLeft} left today)`;
   const loggedOut = state.username === null;
   // Stars for this run: the day's targets, or the practice run's own.
   const stars = useMemo(
@@ -495,7 +509,13 @@ export const OutclimbGame = (props: GameProps) => {
       }))
       .then((res) => {
         if (res.state) onState(res.state);
-        if (!res.ok) setNote(res.reason);
+        if (res.ok)
+          setLastRun({
+            result: res.result,
+            newBest: res.newBest,
+            first: !hadBest.current,
+          });
+        else setNote(res.reason);
         // Let the ending play out before the result card.
         // Let the catch scene play out before the result card.
         const go = () => {
@@ -534,6 +554,31 @@ export const OutclimbGame = (props: GameProps) => {
     setPaused(false);
     setMode({ kind: 'play', official: asOfficial });
     next.start();
+  };
+
+  /** An official run: the server uses one of today's runs first. */
+  const startOfficial = async () => {
+    if (starting) return;
+    unlockAudio();
+    setStarting(true);
+    setNote(null);
+    try {
+      const res = await service.start();
+      if (res.state) onState(res.state);
+      if (res.ok) {
+        hadBest.current = state.attempt !== null;
+        setLastRun(null);
+        start(true);
+      } else {
+        setNote(res.reason);
+        setMode({ kind: 'result' });
+      }
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'Could not start the run.');
+      setMode({ kind: 'result' });
+    } finally {
+      setStarting(false);
+    }
   };
 
   /** The one control: tap drops; after a practice run, starts another. */
@@ -917,9 +962,10 @@ export const OutclimbGame = (props: GameProps) => {
                 <button
                   className="btn3d btn-orange shine min-h-14 text-xl font-black"
                   onPointerDown={stop}
-                  onClick={() => start(true)}
+                  disabled={starting}
+                  onClick={() => void startOfficial()}
                 >
-                  Official run (1 left today)
+                  {runsLabel}
                 </button>
               )}
               {canOfficial && loggedOut && (
@@ -938,7 +984,7 @@ export const OutclimbGame = (props: GameProps) => {
                   onClick={() => setMode({ kind: 'result' })}
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckIcon size={18} /> Official run done ·{' '}
+                    <CheckIcon size={18} /> Your best today ·{' '}
                     {state.attempt.result.height.toFixed(1)}m · see results
                   </span>
                 </button>
@@ -1034,11 +1080,26 @@ export const OutclimbGame = (props: GameProps) => {
             }
             onPractice={state.isToday ? () => start(false) : undefined}
           >
+            {lastRun && (
+              <p
+                className={`pop-in mx-auto mb-1 w-fit rounded-full px-3 py-0.5 text-sm font-black ${
+                  lastRun.newBest
+                    ? 'bg-amber-300 text-stone-800'
+                    : 'bg-stone-200 text-stone-700'
+                }`}
+              >
+                {lastRun.newBest
+                  ? lastRun.first
+                    ? 'Your first official run!'
+                    : 'NEW BEST!'
+                  : `This run: ${lastRun.result.height.toFixed(1)}m. Your best stays.`}
+              </p>
+            )}
             {state.attempt && (
               <p className="text-sm text-stone-600">
-                Pip climbed {state.attempt.result.height.toFixed(1)}m · score{' '}
-                {state.attempt.result.score.toFixed(1)}m · best combo x
-                {state.attempt.result.bestCombo}
+                Best today: Pip climbed {state.attempt.result.height.toFixed(1)}
+                m · score {state.attempt.result.score.toFixed(1)}m · best combo
+                x{state.attempt.result.bestCombo}
               </p>
             )}
             {state.summary && state.summary.top.length > 0 && (
@@ -1061,13 +1122,20 @@ export const OutclimbGame = (props: GameProps) => {
                 ))}
               </ol>
             )}
-            {state.isToday && !state.attempt && !loggedOut && (
+            {canOfficial && !loggedOut && (
               <button
                 className="btn3d btn-orange mt-2 min-h-11 w-full font-extrabold"
-                onClick={() => start(true)}
+                disabled={starting}
+                onClick={() => void startOfficial()}
               >
-                Official run (1 left today)
+                {state.attempt ? `Try again: ${runsLabel}` : runsLabel}
               </button>
+            )}
+            {state.isToday && !loggedOut && state.attempt && !canOfficial && (
+              <p className="mt-2 text-sm font-bold text-stone-500">
+                All {OFFICIAL_RUNS_PER_DAY} official runs used. New tower
+                tomorrow!
+              </p>
             )}
             {note && (
               <p className="mt-1 text-sm font-bold text-red-600">{note}</p>

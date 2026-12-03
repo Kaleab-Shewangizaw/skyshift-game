@@ -4,22 +4,30 @@ import type {
   ActionResponse,
   ApiError,
   Attempt,
+  StartResponse,
   StateResponse,
   SubmitResponse,
 } from '../../shared/api';
 import { utcDateKey } from '../../shared/day';
-import { parsePostMeta, type PostMeta } from '../../shared/games';
+import {
+  OFFICIAL_RUNS_PER_DAY,
+  parsePostMeta,
+  type PostMeta,
+} from '../../shared/games';
 import { scoreInput } from '../../shared/scoring';
 import { shareText } from '../../shared/share';
 import { parseSubmitRequest } from '../../shared/validate';
 import { DAY_TTL_S, joinedKey, sharedKey } from '../core/keys';
 import { postUrl, todayPostId } from '../core/posts';
 import {
+  finishRun,
   readAttempt,
+  readRunsLeft,
   readStanding,
   readStreak,
   readSummary,
   recordAttempt,
+  startRun,
 } from '../core/results';
 
 export const api = new Hono();
@@ -40,10 +48,13 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
   const { userId } = context;
   const today = utcDateKey();
   const isToday = meta.dateKey === today;
-  const [username, attempt, streak, todayId, joined, shared] =
+  const [username, attempt, runsLeft, streak, todayId, joined, shared] =
     await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
       userId ? readAttempt(meta.dateKey, userId) : Promise.resolve(null),
+      userId
+        ? readRunsLeft(meta.dateKey, userId)
+        : Promise.resolve(OFFICIAL_RUNS_PER_DAY),
       readStreak(today, userId),
       isToday ? Promise.resolve(null) : todayPostId(today),
       userId ? redis.hGet(joinedKey, userId) : Promise.resolve(undefined),
@@ -65,11 +76,12 @@ const buildState = async (meta: PostMeta): Promise<StateResponse> => {
     todayPostUrl: todayId ? postUrl(todayId) : null,
     username: username ?? null,
     attempt,
+    runsLeft: isToday ? runsLeft : 0,
     standing,
     summary,
     streak,
     joined: joined === '1',
-    shared: shared === '1',
+    shared: attempt !== null && Number(shared ?? 0) >= attempt.score,
   };
 };
 
@@ -77,6 +89,24 @@ api.get('/state', async (c) => {
   const meta = postMeta();
   if (!meta) return c.json(fail(NOT_A_GAME_POST), 400);
   return c.json<StateResponse>(await buildState(meta));
+});
+
+api.post('/start', async (c) => {
+  const meta = postMeta();
+  if (!meta) return c.json(fail(NOT_A_GAME_POST), 400);
+  const { userId } = context;
+  const refuse = async (reason: string) =>
+    c.json<StartResponse>({
+      ok: false,
+      reason,
+      state: await buildState(meta),
+    });
+  if (!userId) return refuse('Log in to Reddit to play the official round.');
+  if (meta.dateKey !== utcDateKey())
+    return refuse('This day is over. Head to today’s post to play.');
+  if (!(await startRun(meta.dateKey, userId)))
+    return refuse('No official runs left today. Come back tomorrow!');
+  return c.json<StartResponse>({ ok: true, state: await buildState(meta) });
 });
 
 api.post('/submit', async (c) => {
@@ -96,21 +126,26 @@ api.post('/submit', async (c) => {
   if (!userId) return refuse('Log in to Reddit to play the official round.');
   if (meta.dateKey !== utcDateKey() || req.dateKey !== meta.dateKey)
     return refuse('This day is over. Head to today’s post to play.');
-  if (await readAttempt(meta.dateKey, userId))
-    return refuse('You already played today. Come back tomorrow!');
 
   // Always recompute from the raw input.
   const scored = await scoreInput(meta.dateKey, req.input);
   if (!scored.ok) return refuse(scored.reason);
+  // Each started run is scored once.
+  if (!(await finishRun(meta.dateKey, userId)))
+    return refuse('That run wasn’t started as an official run.');
   const attempt: Attempt = {
     username: (await reddit.getCurrentUsername()) ?? 'someone',
     at: Date.now(),
     score: scored.score,
     result: scored.result,
   };
-  const wrote = await recordAttempt(meta.dateKey, userId, attempt);
-  if (!wrote) return refuse('You already played today. Come back tomorrow!');
-  return c.json<SubmitResponse>({ ok: true, state: await buildState(meta) });
+  const newBest = await recordAttempt(meta.dateKey, userId, attempt);
+  return c.json<SubmitResponse>({
+    ok: true,
+    state: await buildState(meta),
+    result: scored.result,
+    newBest,
+  });
 });
 
 /** Post the viewer's result as a comment, from their own account. */
@@ -126,9 +161,15 @@ api.post('/share', async (c) => {
       ok: false,
       message: 'Play first, then share.',
     });
+  // One share per best: a new best can be shared again.
   const key = sharedKey(meta.dateKey);
-  if (!(await redis.hSetNX(key, userId, '1')))
-    return c.json<ActionResponse>({ ok: false, message: 'Already shared.' });
+  const before = await redis.hGet(key, userId);
+  if (Number(before ?? 0) >= attempt.score)
+    return c.json<ActionResponse>({
+      ok: false,
+      message: 'Already shared your best.',
+    });
+  await redis.hSet(key, { [userId]: String(attempt.score) });
   await redis.expire(key, DAY_TTL_S);
   const standing = await readStanding(meta.dateKey, attempt.score);
   try {
@@ -139,7 +180,8 @@ api.post('/share', async (c) => {
       runAs: 'USER',
     });
   } catch (error) {
-    await redis.hDel(key, [userId]);
+    if (before === undefined) await redis.hDel(key, [userId]);
+    else await redis.hSet(key, { [userId]: before });
     throw error;
   }
   return c.json<ActionResponse>({ ok: true, message: 'Shared as a comment!' });
