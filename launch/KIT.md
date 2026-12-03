@@ -12,6 +12,17 @@ name can't be changed, but everything below can.
 Later, for a real launch, make a public community and install the app there.
 Name ideas, best first: **r/Outclimb**, r/OutclimbGame, r/OutclimbDaily.
 
+### Icon and banner
+
+Mod Tools → Community appearance (or "Look and feel"):
+
+- **Icon:** `launch/icon-256.png` (Reddit shows it as a circle).
+- **Banner:** `launch/banner-1920x384.png` on desktop and
+  `launch/banner-mobile-1600x480.png` on mobile, if it asks for one.
+
+They're built from the game's art by `node scripts/brand.cjs`; run it again
+after the art changes.
+
 ### Community description
 
 Mod Tools → General settings → Description (500 characters max).
