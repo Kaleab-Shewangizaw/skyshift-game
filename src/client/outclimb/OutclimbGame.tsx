@@ -29,6 +29,7 @@ import {
   type RunListeners,
 } from './run';
 import { Scene } from './Scene';
+import { BalanceBar, HowToStack } from './Coaching';
 import { CATCH_S, catchDark } from './catchScene';
 import logoUrl from '../assets/logo.png?inline';
 import {
@@ -92,11 +93,88 @@ const newRun = (official: boolean, dateKey: string, on: RunListeners) =>
 type Mode =
   { kind: 'menu' } | { kind: 'play'; official: boolean } | { kind: 'result' };
 
-/** Score progress toward the day's stars, on the left edge. */
-const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
-  const max = (stars[2] ?? 1) * 1.08;
+/** Labels closer than this (share of the meter's height, %) get pushed apart. */
+const LABEL_GAP = 7;
+
+/**
+ * Where each mark's label goes (`at`, % up the meter): at its own height,
+ * unless that would overlap the one below, then just above it.
+ */
+const spreadLabels = <T extends { v: number }>(
+  marks: T[],
+  max: number
+): (T & { at: number })[] => {
+  const sorted = [...marks]
+    .sort((a, b) => a.v - b.v)
+    .map((m) => ({ ...m, at: Math.min(100, (m.v / max) * 100) }));
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1]!;
+    const cur = sorted[i]!;
+    cur.at = Math.max(cur.at, prev.at + LABEL_GAP);
+  }
+  // Pushed off the top: pull everything back down to fit.
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const cap = i === sorted.length - 1 ? 100 : sorted[i + 1]!.at - LABEL_GAP;
+    const cur = sorted[i]!;
+    cur.at = Math.min(cur.at, cap);
+  }
+  return sorted;
+};
+
+/** Today's best, as the star meter marks it. */
+type Best = { label: string; score: number };
+
+/**
+ * Score progress toward the day's stars, on the left edge, with a crown
+ * where today's best is: the height to beat.
+ */
+const StarMeter = ({
+  hud,
+  stars,
+  best,
+}: {
+  hud: Hud;
+  stars: readonly number[];
+  best: Best | null;
+}) => {
+  const max = Math.max(stars[2] ?? 1, best?.score ?? 0) * 1.08;
   const banked = hud.height + hud.bonus;
   const pct = (v: number) => `${Math.min(100, (v / max) * 100)}%`;
+  const beaten = best !== null && banked >= best.score;
+  const marks = spreadLabels(
+    [
+      ...stars.map((t, i) => ({
+        key: `star${i}`,
+        v: t,
+        tick: 'h-0.5 w-3 bg-white/80',
+        label: (
+          <span
+            className={`hud-glass inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-px text-[10px] font-black ${banked >= t ? 'text-amber-300' : 'text-white/90'}`}
+          >
+            <Stars n={i + 1} size={9} /> {Math.round(t)}m
+          </span>
+        ),
+      })),
+      ...(best
+        ? [
+            {
+              key: 'best',
+              v: best.score,
+              tick: `h-1 w-4 ${beaten ? 'bg-amber-300' : 'bg-pink-400'}`,
+              label: (
+                <span
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-black ring-2 ring-[#2d2140] ${beaten ? 'bg-amber-300 text-stone-800' : 'bg-pink-400 text-white'}`}
+                >
+                  <CrownIcon size={11} />
+                  {beaten ? 'BEATEN!' : best.label} {best.score.toFixed(1)}m
+                </span>
+              ),
+            },
+          ]
+        : []),
+    ],
+    max
+  );
   return (
     <div
       className="pointer-events-none absolute bottom-[24%] left-3 top-[32%] w-2"
@@ -107,18 +185,79 @@ const StarMeter = ({ hud, stars }: { hud: Hud; stars: readonly number[] }) => {
         className="absolute inset-x-0 bottom-0 rounded-full bg-amber-300 transition-[height] duration-300"
         style={{ height: pct(banked) }}
       />
-      {stars.map((t, i) => (
-        <div
-          key={i}
-          className="absolute left-0 flex -translate-y-1/2 items-center"
-          style={{ bottom: pct(t) }}
-        >
-          <div className="h-0.5 w-3 bg-white/80" />
-          <span
-            className={`hud-glass ml-1 inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-px text-[10px] font-black ${banked >= t ? 'text-amber-300' : 'text-white/90'}`}
+      {marks.map((m) => (
+        <div key={m.key}>
+          {/* The tick sits at the true height... */}
+          <div
+            className={`absolute left-0 -translate-y-1/2 rounded-full ${m.tick}`}
+            style={{ bottom: `${(m.v / max) * 100}%` }}
+          />
+          {/* ...its label may be nudged so labels never overlap. */}
+          <div
+            className="absolute left-4 -translate-y-1/2"
+            style={{ bottom: `${m.at}%` }}
           >
-            <Stars n={i + 1} size={9} /> {Math.round(t)}m
+            {m.label}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const HOW_TO_KEY = 'outclimb:howto-seen';
+
+const howToSeen = (): boolean => {
+  try {
+    return localStorage.getItem(HOW_TO_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const markHowToSeen = () => {
+  try {
+    localStorage.setItem(HOW_TO_KEY, '1');
+  } catch {
+    // Storage blocked: it shows again next time.
+  }
+};
+
+/** The menu's leaderboard: who's on top today, and how high. */
+const TodaysBest = ({ state }: { state: GameProps['state'] }) => {
+  const top = state.summary?.top ?? [];
+  const name = (u: string) => (u === state.username ? 'You' : `u/${u}`);
+  if (!top[0])
+    return (
+      <p className="mt-3 rounded-2xl bg-pink-50 px-3 py-2 text-sm font-bold text-stone-600">
+        Nobody has climbed today yet. Set the height to beat!
+      </p>
+    );
+  return (
+    <div className="mt-3 rounded-2xl bg-pink-50 px-3 py-2 text-left">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-extrabold uppercase tracking-widest text-stone-500">
+          Today’s best · {state.summary?.players ?? 0} climbed
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <CrownIcon size={22} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-lg font-black text-stone-800">
+          {name(top[0].username)}
+        </span>
+        <span className="text-lg font-black text-pink-600">
+          {top[0].score.toFixed(1)}m
+        </span>
+      </div>
+      {top.slice(1, 3).map((t, i) => (
+        <div
+          key={t.username}
+          className="flex justify-between text-xs font-bold text-stone-600"
+        >
+          <span className="truncate">
+            {i + 2}. {name(t.username)}
           </span>
+          <span>{t.score.toFixed(1)}m</span>
         </div>
       ))}
     </div>
@@ -216,6 +355,11 @@ const PopText = ({ pop }: { pop: Pop }) => {
   return (
     <div className="pop-rise text-center">
       <div className={`text-outline text-4xl font-black ${color}`}>{label}</div>
+      {pop.kind === 'topple' && !pop.warn && (
+        <div className="text-outline-sm mt-1 text-sm font-black text-white">
+          Too much weight hung over one side
+        </div>
+      )}
       {/* Every bump brings the alien right behind Pip: say so. */}
       {pop.warn && (
         <div className="text-outline-sm mt-1 text-base font-black text-white">
@@ -250,6 +394,12 @@ export const OutclimbGame = (props: GameProps) => {
   );
   const [runKey, setRunKey] = useState(0);
   const [muted, setMutedState] = useState(isMuted);
+  // "How to stack" comes up once by itself, then from the menu.
+  const [howTo, setHowTo] = useState(() => !howToSeen());
+  const closeHowTo = () => {
+    markHowToSeen();
+    setHowTo(false);
+  };
   const runRef = useMemo(() => ({ current: run }), [run]);
   const vignette = useRef<HTMLDivElement>(null);
   const meter = useRef<HTMLDivElement>(null);
@@ -275,6 +425,18 @@ export const OutclimbGame = (props: GameProps) => {
         : starTargets(run.config),
     [run, official, mode.kind, state.dateKey]
   );
+
+  // Today's best (the leader), the height every run is chasing.
+  const leader = state.summary?.top[0] ?? null;
+  const best: Best | null = leader
+    ? {
+        label:
+          leader.username === state.username
+            ? 'Your best'
+            : `u/${leader.username}`,
+        score: leader.score,
+      }
+    : null;
 
   /** Send an official run's taps; the server replays them for the score. */
   const submit = (r: Run) => {
@@ -542,7 +704,9 @@ export const OutclimbGame = (props: GameProps) => {
         )}
       </div>
 
-      {playing && stars.length === 3 && <StarMeter hud={hud} stars={stars} />}
+      {playing && stars.length === 3 && (
+        <StarMeter hud={hud} stars={stars} best={best} />
+      )}
 
       {playing && ended && endShown && official && (
         <div className="pointer-events-none absolute inset-x-0 top-[30%] text-center">
@@ -609,12 +773,15 @@ export const OutclimbGame = (props: GameProps) => {
               Tap to drop
             </p>
             <p className="text-outline-sm mt-1 text-sm font-bold leading-snug text-white">
-              Land it clean. A bump brings the alien right behind Pip, and a
-              second bump while it’s there gets Pip. Keep stacking to pull away.
+              Centre it for a PERFECT. Off-centre pieces stay on but make the
+              tower lean, and if too much hangs over one side, the top falls.
             </p>
           </div>
         ) : (
-          <SpeedPill level={hud.level} dropped={hud.dropped} />
+          <>
+            {!ended && <BalanceBar lean={hud.lean} />}
+            <SpeedPill level={hud.level} dropped={hud.dropped} />
+          </>
         )}
       </div>
 
@@ -652,6 +819,7 @@ export const OutclimbGame = (props: GameProps) => {
                 </p>
               </div>
             </div>
+            <TodaysBest state={state} />
             <div className="mt-3 grid grid-cols-3 gap-1.5">
               {stars.map((t, i) => (
                 <div
@@ -706,10 +874,19 @@ export const OutclimbGame = (props: GameProps) => {
                   unlimited · doesn’t count
                 </span>
               </button>
+              <button
+                className="mt-1 text-sm font-extrabold text-stone-600 underline decoration-2 underline-offset-4"
+                onPointerDown={stop}
+                onClick={() => setHowTo(true)}
+              >
+                How to stack
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      {howTo && mode.kind === 'menu' && <HowToStack onClose={closeHowTo} />}
 
       {mode.kind === 'result' && (
         <div
