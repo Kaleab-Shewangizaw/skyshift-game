@@ -5,9 +5,9 @@ Submissions close **Tuesday, December 8, 6:00 PM PT**.
 
 ## 1. The subreddit
 
-Submit **r/skyshift_game_dev**: the email says to submit the private `_dev`
-subreddit the CLI made, and Reddit's admins can get in to judge. A subreddit's
-name can't be changed, but everything below can.
+Submit **r/out_climb_dev**. It replaces the CLI-made r/skyshift_game_dev,
+because a subreddit's name can't be changed. Reddit's admins can get into a
+private subreddit to judge it. Everything below is set up by hand.
 
 Later, for a real launch, make a public community and install the app there.
 Name ideas, best first: **r/Outclimb**, r/OutclimbGame, r/OutclimbDaily.
@@ -219,8 +219,8 @@ Record on a phone: most Reddit players are on mobile.
 - [ ] App assets uploaded (section 2).
 - [ ] Old test posts are deleted and today's tower is posted.
 - [ ] An official run on a phone works end to end.
-- [ ] Final `npm run deploy` and `npx devvit install skyshift_game_dev`.
+- [ ] Final `npm run deploy` and `npx devvit install out_climb_dev`.
 - [ ] Devpost form filled in, video uploaded, subreddit link added.
 - [ ] Submitted before Tuesday, December 8, 6:00 PM PT.
 - [ ] After submitting: no more uploads, and **don't run `npm run dev`**: it
-      puts a test build on r/skyshift_game_dev.
+      puts a test build on r/out_climb_dev.

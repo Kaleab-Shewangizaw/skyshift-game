@@ -44,7 +44,7 @@
     "build": "vite build"
   },
   "dev": {
-    "subreddit": "skyshift_game_dev"
+    "subreddit": "out_climb_dev"
   },
   "permissions": {
     "redis": true,
