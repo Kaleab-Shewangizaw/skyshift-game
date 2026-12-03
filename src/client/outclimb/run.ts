@@ -4,7 +4,14 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 import { sfx } from '../lib/sfx';
 import { junkKind, standOn } from './junkKinds';
 import { CATCH_WORD, GRAB_S, pipCatch, type CatchAnchor } from './catchScene';
-import { MOVES, moveFor, movePose, type MoveKind } from './moves';
+import {
+  MOVES,
+  funMove,
+  isFun,
+  movePose,
+  perfectMove,
+  type MoveKind,
+} from './moves';
 
 // One run's live state: the sim plus everything the player sees. Kept out of
 // React (it changes every frame); the scene reads it in useFrame, and React
@@ -139,7 +146,7 @@ const NICE_OFFSET = 0.15;
 
 export type Pop =
   | { id: number; kind: 'perfect'; combo: number; move: string }
-  | { id: number; kind: 'nice' }
+  | { id: number; kind: 'nice'; move: string }
   | { id: number; kind: 'grapple' }
   | { id: number; kind: 'miss'; warn: boolean }
   | { id: number; kind: 'topple'; count: number; warn: boolean }
@@ -211,6 +218,10 @@ export class Run {
   readonly sparks: Particle[] = [];
   readonly rings: ShockRing[] = [];
   readonly attacks: Attack[] = [];
+  /** PERFECTs and NICEs so far this run, and the last move (moves.ts). */
+  private perfects = 0;
+  private nices = 0;
+  private lastMove: MoveKind | null = null;
   readonly building: BuildingInfo;
   shake = 0;
   /** Eased top of the current building's tower (crane and camera follow). */
@@ -561,7 +572,8 @@ export class Run {
       if (a.hit || s < info.hitS) continue;
       a.hit = true;
       this.heldKnock = Math.max(0, this.heldKnock - a.knock);
-      this.hitAt = this.time;
+      // A silly throw just bounces off: no flinch.
+      if (!isFun(a.kind)) this.hitAt = this.time;
       this.hitFx(a.kind);
     }
     for (let i = this.attacks.length - 1; i >= 0; i--) {
@@ -613,6 +625,24 @@ export class Run {
         this.burstSparks(x, y, 14, '#ffd84d');
         this.burstSparks(x, y, 10, '#ff6fae');
         ring('#ffb347', 3, 0.5);
+        break;
+      case 'duck':
+        sfx.squeak();
+        this.burstSparks(x, y, 6, '#ffd166');
+        break;
+      case 'pie':
+        sfx.splat();
+        this.burstSparks(x, y, 14, '#fff4dc');
+        this.burstSparks(x, y, 4, '#ff6fae');
+        break;
+      case 'plane':
+        sfx.hop();
+        this.burstSparks(x, y + 0.3, 4, '#ffffff');
+        break;
+      case 'balloon':
+        sfx.splat();
+        this.burstSparks(x, y, 16, '#7cf7ff');
+        ring('#7cf7ff', 1.4, 0.3);
         break;
       case 'anvil':
         sfx.clang();
@@ -913,9 +943,15 @@ export class Run {
     this.shake += e.impact * FEEL.shakeStrength;
     this.puff(p.x, p.y, e.w, e.impact);
 
+    // Pip fights back: a different move every PERFECT, something silly on
+    // a NICE (moves.ts).
+    let move: MoveKind | null = null;
     if (e.result === 'perfect') {
       sfx.chime(e.combo);
-      const move = moveFor(e.combo, e.index);
+      if (e.knock > 0) {
+        move = perfectMove(++this.perfects, e.combo, this.lastMove);
+        this.lastMove = move;
+      }
       if (e.lifeGained) {
         this.pop({ id: ++this.popId, kind: 'life', lives: e.lives });
         sfx.life();
@@ -924,7 +960,7 @@ export class Run {
           id: ++this.popId,
           kind: 'perfect',
           combo: e.combo,
-          move: e.knock > 0 ? MOVES[move].label : '',
+          move: move ? MOVES[move].label : '',
         });
       this.burstSparks(
         p.x,
@@ -941,24 +977,29 @@ export class Run {
         color: e.combo >= 5 ? '#7cf7ff' : '#ffe066',
       });
       if (e.combo >= FEEL.slowMoCombo) this.slowMoLeft = FEEL.slowMoMs;
-      // Pip fights back: a different move every PERFECT (moves.ts).
-      if (e.knock > 0) {
-        this.attacks.push({
-          kind: move,
-          fromX: this.pip.x,
-          fromY: this.pip.feet + 0.8,
-          at: this.time,
-          knock: e.pushBack,
-          hit: false,
-        });
-        sfx.launch(move);
-      }
     } else if (
       e.result === 'land' &&
       !e.bump &&
       Math.abs(e.offset) < NICE_OFFSET * e.w
-    )
-      this.pop({ id: ++this.popId, kind: 'nice' });
+    ) {
+      move = this.config.chaser ? funMove(++this.nices) : null;
+      this.pop({
+        id: ++this.popId,
+        kind: 'nice',
+        move: move ? MOVES[move].label : '',
+      });
+    }
+    if (move) {
+      this.attacks.push({
+        kind: move,
+        fromX: this.pip.x,
+        fromY: this.pip.feet + 0.8,
+        at: this.time,
+        knock: e.pushBack,
+        hit: false,
+      });
+      sfx.launch(move);
+    }
     if (e.toppled.length)
       this.topple(e.toppled, e.toppleDir, e.outcome === 'running');
     else if (e.bump && !e.rescued)
@@ -970,9 +1011,7 @@ export class Run {
     this.pipToTop(e, e.result === 'perfect');
     // DROP KICK: Pip goes down after the alien instead of climbing at once.
     if (
-      e.result === 'perfect' &&
-      e.knock > 0 &&
-      moveFor(e.combo, e.index) === 'dropkick' &&
+      move === 'dropkick' &&
       (this.pip.state === 'climb' || this.pip.state === 'mantle')
     ) {
       sfx.grapple();

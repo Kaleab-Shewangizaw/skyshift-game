@@ -4,9 +4,10 @@ import type { Group, Mesh } from 'three';
 import { MOVES, movePose, type MoveKind } from './moves';
 import type { Run } from './run';
 
-// The PERFECT moves in flight (see moves.ts): a spinning wrench, a pebble, a
-// rocket, an anvil from the sky, a wrecking ball on a chain. The drop kick
-// is Pip (the 'dive' state), so nothing is drawn for it here.
+// The moves in flight (see moves.ts). PERFECTs: a spinning wrench, a pebble,
+// a rocket, an anvil from the sky, a wrecking ball on a chain (the drop kick
+// is Pip, the 'dive' state, so nothing is drawn for it here). NICEs: a
+// rubber duck, a cream pie, a paper plane, a water balloon.
 
 /** At most this many moves on screen at once. */
 const SLOTS = 4;
@@ -19,6 +20,10 @@ const DRAWN: readonly MoveKind[] = [
   'rocket',
   'anvil',
   'wreckingball',
+  'duck',
+  'pie',
+  'plane',
+  'balloon',
 ];
 
 const Metal = ({ color }: { color: string }) => (
@@ -38,6 +43,10 @@ const Slot = ({
   const rocket = useRef<Group>(null);
   const anvil = useRef<Group>(null);
   const ball = useRef<Group>(null);
+  const duck = useRef<Group>(null);
+  const pie = useRef<Group>(null);
+  const plane = useRef<Group>(null);
+  const balloon = useRef<Group>(null);
   const chain = useRef<Mesh>(null);
   const flame = useRef<Mesh>(null);
 
@@ -51,6 +60,10 @@ const Slot = ({
       anvil: anvil.current,
       wreckingball: ball.current,
       dropkick: null,
+      duck: duck.current,
+      pie: pie.current,
+      plane: plane.current,
+      balloon: balloon.current,
     };
     const s = a ? run.time - a.at : 0;
     const live = a !== undefined && s <= MOVES[a.kind].lifeS;
@@ -161,6 +174,62 @@ const Slot = ({
         <mesh position={[0, 0.5, 0]}>
           <cylinderGeometry args={[0.12, 0.16, 0.14, 10]} />
           <Metal color="#2d2140" />
+        </mesh>
+      </group>
+      <group ref={duck} visible={false} scale={1.9}>
+        <mesh>
+          <sphereGeometry args={[0.16, 12, 10]} />
+          <meshStandardMaterial color="#ffd166" />
+        </mesh>
+        <mesh position={[0.1, 0.15, 0]}>
+          <sphereGeometry args={[0.1, 12, 10]} />
+          <meshStandardMaterial color="#ffd166" />
+        </mesh>
+        <mesh position={[0.21, 0.14, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <coneGeometry args={[0.04, 0.09, 8]} />
+          <meshStandardMaterial color="#ff8a3d" />
+        </mesh>
+        <mesh position={[0.13, 0.19, 0.08]}>
+          <sphereGeometry args={[0.02, 6, 6]} />
+          <meshBasicMaterial color="#2d2140" />
+        </mesh>
+      </group>
+      <group ref={pie} visible={false} scale={1.8}>
+        <mesh>
+          <cylinderGeometry args={[0.2, 0.16, 0.08, 14]} />
+          <meshStandardMaterial color="#d9a066" />
+        </mesh>
+        <mesh position={[0, 0.07, 0]}>
+          <sphereGeometry
+            args={[0.17, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
+          />
+          <meshStandardMaterial color="#fff4dc" />
+        </mesh>
+        <mesh position={[0, 0.22, 0]}>
+          <sphereGeometry args={[0.04, 8, 8]} />
+          <meshStandardMaterial color="#ff4d6d" />
+        </mesh>
+      </group>
+      <group ref={plane} visible={false} scale={2}>
+        {[-1, 1].map((d) => (
+          <mesh key={d} rotation={[d * 0.5, 0, 0]}>
+            <coneGeometry args={[0.13, 0.42, 3]} />
+            <meshStandardMaterial color="#ffffff" />
+          </mesh>
+        ))}
+      </group>
+      <group ref={balloon} visible={false} scale={1.8}>
+        <mesh scale={[1, 1.15, 1]}>
+          <sphereGeometry args={[0.16, 14, 12]} />
+          <meshStandardMaterial
+            color="#4fa8ff"
+            emissive="#4fa8ff"
+            emissiveIntensity={0.2}
+          />
+        </mesh>
+        <mesh position={[0, -0.2, 0]}>
+          <coneGeometry args={[0.04, 0.06, 6]} />
+          <meshStandardMaterial color="#1d63b8" />
         </mesh>
       </group>
       <mesh ref={chain} visible={false}>

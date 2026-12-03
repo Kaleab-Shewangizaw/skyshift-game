@@ -2,6 +2,7 @@
 // first tap (browsers block audio before a user gesture).
 
 import { FEEL } from '../../shared/outclimb/tuning';
+import type { MoveKind } from '../outclimb/moves';
 
 const MUTE_KEY = 'outclimb:muted';
 
@@ -217,11 +218,12 @@ export const sfx = {
   },
 
   /** A PERFECT's move sets off (see moves.ts). */
-  launch: (
-    move:
-      'wrench' | 'slingshot' | 'dropkick' | 'wreckingball' | 'rocket' | 'anvil'
-  ) => {
-    if (move === 'wrench')
+  launch: (move: MoveKind) => {
+    if (move === 'duck' || move === 'pie' || move === 'balloon')
+      // A silly underarm toss.
+      tone(500, 0.16, 0.06, { type: 'triangle', slideTo: 900 });
+    else if (move === 'plane') burst(0.5, 'bandpass', 1500, 0.08, { q: 2 });
+    else if (move === 'wrench')
       burst(0.25, 'bandpass', 900, 0.18, { q: 2, sweepTo: 2400 });
     else if (move === 'slingshot') {
       // A rubber band: twang.
@@ -236,6 +238,18 @@ export const sfx = {
     } else if (move === 'anvil')
       // A falling whistle.
       tone(2200, 0.45, 0.07, { slideTo: 500 });
+  },
+
+  /** A rubber duck bonks off the alien. */
+  squeak: () => {
+    tone(1300, 0.09, 0.1, { type: 'square', slideTo: 1900 });
+    tone(1700, 0.12, 0.08, { type: 'square', slideTo: 1100, delay: 0.09 });
+  },
+
+  /** A pie or a water balloon: splat. */
+  splat: () => {
+    burst(0.22, 'lowpass', 1400, 0.4, { sweepTo: 300 });
+    tone(160, 0.12, 0.15, { slideTo: 70 });
   },
 
   /** The rocket goes off: a firework bang. */

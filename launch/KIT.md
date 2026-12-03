@@ -50,7 +50,8 @@ Mod Tools → Community appearance → Sidebar widgets → Add widget → Text a
 **Tap to drop.** The piece falls straight down from the swinging crane.
 
 **Dead centre = PERFECT.** Pip fights back with a new move every time: a
-wrench, a slingshot, a drop kick, a wrecking ball, a rocket, an anvil...
+wrench, a slingshot, a drop kick, a wrecking ball, an anvil... Close but not
+quite? NICE! Pip throws a rubber duck.
 
 **Only a miss or a topple is a bump.** Off-centre pieces that stay on are
 fine, and once 3 pieces sit on top of one, its lean is forgiven.
@@ -97,8 +98,9 @@ way out is up.
 
 - A crane swings a piece of junk over Pip's tower. Tap to drop it.
 - Land it dead centre for a PERFECT: Pip fights back, with a new move every
-  time (a wrench, a slingshot, a drop kick, a wrecking ball, a rocket, an
-  anvil...). Every 5 PERFECTs in a row earns a life (up to 3). If the alien
+  time (a wrench, a slingshot, a drop kick, a wrecking ball, an anvil...).
+  Close but not quite is a NICE: Pip throws something silly, like a rubber
+  duck or a cream pie. Every 5 PERFECTs in a row earns a life (up to 3). If the alien
   grabs Pip, Pip kicks it away instead.
 - Off-centre pieces stay on but make the tower lean. Watch the Balance bar:
   too much weight over one side and the top falls. Once 3 pieces sit on top
@@ -165,7 +167,9 @@ climbing it after you.
 Every day a new alien chases Pip up a tower of junk. You tap to drop each
 piece from a swinging crane. A dead-centre drop is a PERFECT, and Pip fights
 back with a different move every time: a wrench, a slingshot, a drop kick, a
-wrecking ball, a rocket, an anvil. 5 PERFECTs in a row earn a life that saves
+wrecking ball, an anvil, and a rocket when you earn a life. Near misses get
+a NICE and a silly throw (a rubber duck, a cream pie, a paper plane, a water
+balloon). 5 PERFECTs in a row earn a life that saves
 Pip once. Sloppy stacking makes the tower lean until the top falls off, and
 every lost piece lets the alien leap closer. Leans are forgiven once a few
 good pieces sit on top, and the alien speeds up every few pieces, so a run

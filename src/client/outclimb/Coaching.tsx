@@ -247,9 +247,13 @@ export const HowToStack = ({ onClose }: { onClose: () => void }) => {
             jumps right behind Pip. Bump again while it’s there and it has Pip.
           </li>
           <li>
-            <b>Every PERFECT is a new move:</b> a wrench, a slingshot, a drop
-            kick, a wrecking ball, a rocket, an anvil... Keep the combo going to
-            see them all.
+            <b>Every PERFECT is a new move:</b> your first throws a wrench, the
+            next fires a slingshot, then a drop kick, a wrecking ball, an
+            anvil... Each one knocks the alien back.
+          </li>
+          <li>
+            <b>Close but not PERFECT? NICE!</b> Pip throws something silly at
+            it. It won’t help, but it’s funny.
           </li>
           <li>
             <b>{SIM.lifeEvery} PERFECTs in a row earn a life</b> (up to{' '}

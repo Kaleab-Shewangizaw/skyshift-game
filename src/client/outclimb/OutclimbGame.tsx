@@ -377,8 +377,15 @@ const PopText = ({ pop, lives }: { pop: Pop; lives: number }) => {
   }
   if (pop.kind === 'nice')
     return (
-      <div className="pop-rise text-outline text-center text-3xl font-black leading-none text-lime-300">
-        NICE!
+      <div className="pop-rise text-center leading-none">
+        <div className="text-outline text-3xl font-black text-lime-300">
+          NICE!
+        </div>
+        {pop.move && (
+          <div className="text-outline-sm mt-1 text-base font-black text-white">
+            + a {pop.move}
+          </div>
+        )}
       </div>
     );
   if (pop.kind === 'grapple')
