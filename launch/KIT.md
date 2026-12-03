@@ -49,7 +49,11 @@ Mod Tools → Community appearance → Sidebar widgets → Add widget → Text a
 ```
 **Tap to drop.** The piece falls straight down from the swinging crane.
 
-**Dead centre = PERFECT.** It stuns the alien and builds your combo.
+**Dead centre = PERFECT.** Pip fights back with a new move every time: a
+wrench, a slingshot, a drop kick, a wrecking ball, a rocket, an anvil...
+
+**Only a miss or a topple is a bump.** Off-centre pieces that stay on are
+fine, and once 3 pieces sit on top of one, its lean is forgiven.
 
 **5 PERFECTs in a row = a life.** When the alien grabs Pip, Pip kicks it
 away instead. Hold up to 3.
@@ -92,13 +96,16 @@ way out is up.
 **How it works**
 
 - A crane swings a piece of junk over Pip's tower. Tap to drop it.
-- Land it dead centre for a PERFECT: the alien gets stunned and your combo
-  grows. Every 5 PERFECTs in a row earns a life (up to 3). If the alien
+- Land it dead centre for a PERFECT: Pip fights back, with a new move every
+  time (a wrench, a slingshot, a drop kick, a wrecking ball, a rocket, an
+  anvil...). Every 5 PERFECTs in a row earns a life (up to 3). If the alien
   grabs Pip, Pip kicks it away instead.
 - Off-centre pieces stay on but make the tower lean. Watch the Balance bar:
-  too much weight over one side and the top falls.
-- A miss, a topple or a sloppy drop is a bump: the alien jumps right behind
-  Pip. Bump again while it's there and it has Pip.
+  too much weight over one side and the top falls. Once 3 pieces sit on top
+  of a piece, it's locked solid and its lean is forgiven.
+- Only a miss or a topple is a bump: the alien jumps right behind Pip. Bump
+  again while it's there and it has Pip.
+- The alien speeds up every 5 pieces, so keep stacking.
 
 **Every day**
 
@@ -156,10 +163,13 @@ climbing it after you.
 
 ## What it does
 Every day a new alien chases Pip up a tower of junk. You tap to drop each
-piece from a swinging crane. A dead-centre drop is a PERFECT: it stuns the
-alien and builds your combo, and 5 PERFECTs in a row earn a life that saves
+piece from a swinging crane. A dead-centre drop is a PERFECT, and Pip fights
+back with a different move every time: a wrench, a slingshot, a drop kick, a
+wrecking ball, a rocket, an anvil. 5 PERFECTs in a row earn a life that saves
 Pip once. Sloppy stacking makes the tower lean until the top falls off, and
-every mistake lets the alien leap closer.
+every lost piece lets the alien leap closer. Leans are forgiven once a few
+good pieces sit on top, and the alien speeds up every few pieces, so a run
+stays a short, tense sprint.
 
 Each day has three official runs (your best one counts on the leaderboard)
 and unlimited practice.

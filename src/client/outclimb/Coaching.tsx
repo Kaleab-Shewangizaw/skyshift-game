@@ -3,8 +3,9 @@ import { FEEL, SIM } from '../../shared/outclimb/tuning';
 
 // Teaching the one rule that isn't obvious: how the tower stays up. The
 // top SIM.settleWindow pieces have to balance: if the weight above any of
-// them hangs past its edge, everything above it falls. The balance bar shows
-// that lean live, and "How to stack" explains it with pictures.
+// them hangs past its edge, everything above it falls; with that many on
+// top, a piece is solid and its lean is forgiven. The balance bar shows the
+// lean live, and "How to stack" explains it with pictures.
 
 const INK = '#2d2140';
 const COLORS = ['#ffd166', '#ff8a6b', '#2ec4b6', '#c3a6ff', '#ff6fae'];
@@ -152,7 +153,7 @@ export const HowToStack = ({ onClose }: { onClose: () => void }) => {
               </>
             }
           >
-            <b>Dead centre = PERFECT.</b> Stuns the alien and builds your combo.
+            <b>Dead centre = PERFECT.</b> Pip fights back and your combo grows.
           </Panel>
           <Panel
             art={
@@ -165,7 +166,7 @@ export const HowToStack = ({ onClose }: { onClose: () => void }) => {
               </>
             }
           >
-            <b>Off-centre stays on</b>, but the tower starts to lean.
+            <b>Off-centre is fine</b> if it stays on. The tower just leans.
           </Panel>
           <Panel
             art={
@@ -237,16 +238,26 @@ export const HowToStack = ({ onClose }: { onClose: () => void }) => {
         </div>
         <ul className="mt-3 space-y-1 text-sm text-stone-700">
           <li>
-            Only the top {SIM.settleWindow} pieces can tip. Anything below is
-            locked solid.
+            <b>Leans are forgiven.</b> Once {SIM.settleWindow} pieces sit on top
+            of a piece, it’s locked solid: land a few good ones and an old lean
+            stops counting.
+          </li>
+          <li>
+            Only a <b>miss</b> or a <b>topple</b> is a <b>bump</b>: the alien
+            jumps right behind Pip. Bump again while it’s there and it has Pip.
+          </li>
+          <li>
+            <b>Every PERFECT is a new move:</b> a wrench, a slingshot, a drop
+            kick, a wrecking ball, a rocket, an anvil... Keep the combo going to
+            see them all.
           </li>
           <li>
             <b>{SIM.lifeEvery} PERFECTs in a row earn a life</b> (up to{' '}
             {SIM.maxLives}). When the alien gets Pip, Pip kicks it away instead.
           </li>
           <li>
-            A miss, a topple or a very sloppy drop is a <b>bump</b>: the alien
-            jumps right behind Pip. Bump again while it’s there and it has Pip.
+            The alien speeds up every {SIM.rushLevelBlocks} pieces, so keep
+            stacking.
           </li>
         </ul>
         <button
