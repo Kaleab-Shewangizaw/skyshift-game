@@ -10,6 +10,8 @@ import {
   type InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  MirroredRepeatWrapping,
+  type PlaneGeometry,
   Shape,
   ShapeGeometry,
   Object3D,
@@ -19,6 +21,8 @@ import type { Chaser } from '../../shared/outclimb/daily';
 import { makeRng } from '../../shared/rng';
 import { LOOKS } from './looks';
 import type { Run } from './run';
+import { artFor, artTexture } from './art/load';
+import type { ArtName } from './art/names';
 
 // The world around the tower, and how it changes as Pip climbs: the sky
 // goes from the alien's dawn to dusk, night and finally space; three layers
@@ -237,6 +241,63 @@ const SkylineLayer = ({
   );
 };
 
+/** A painted skyline strip (art/PROMPTS.md) in place of a drawn layer. */
+const PaintedSkyline = ({
+  runRef,
+  art,
+  z,
+  parallax,
+  height,
+  span,
+}: {
+  runRef: { current: Run };
+  art: ArtName;
+  z: number;
+  parallax: number;
+  /** How tall the strip stands, metres. */
+  height: number;
+  /** How wide the city runs, metres (the strip repeats, mirrored). */
+  span: number;
+}) => {
+  const mesh = useRef<Mesh<PlaneGeometry, MeshBasicMaterial>>(null);
+  const frame = artFor(art)?.[0];
+  const material = useMemo(() => {
+    if (!frame) return null;
+    const map = artTexture(frame.url).clone();
+    map.wrapS = MirroredRepeatWrapping;
+    map.repeat.set(span / ((height * frame.w) / frame.h), 1);
+    map.needsUpdate = true;
+    return new MeshBasicMaterial({
+      map,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+  }, [frame, height, span]);
+  useEffect(
+    () => () => {
+      material?.map?.dispose();
+      material?.dispose();
+    },
+    [material]
+  );
+  useFrame(() => {
+    const m = mesh.current;
+    if (!m) return;
+    // Darkens toward night as Pip climbs, like the drawn layers.
+    const night = Math.min(1, Math.max(0, (runRef.current.camY - 40) / 110));
+    m.material.color.set('#ffffff').lerp(NIGHT, night * 0.85);
+    const follow = Math.min(runRef.current.camY, SKYLINE_FOLLOW_MAX);
+    m.position.set(0, follow * parallax - 8 + height / 2, z);
+  });
+  if (!material) return null;
+  return (
+    <mesh ref={mesh} material={material} scale={[span, height, 1]}>
+      <planeGeometry args={[1, 1]} />
+    </mesh>
+  );
+};
+
 type Cloud = { x: number; y: number; z: number; s: number; drift: number };
 
 /** Bumps along the top of a cloud: [x, y, radius]. */
@@ -355,24 +416,46 @@ export const Sky = ({
 }) => (
   <group>
     <Dome runRef={runRef} chaser={chaser} />
-    <SkylineLayer
-      runRef={runRef}
-      z={-80}
-      parallax={0.75}
-      color="#9a8ad8"
-      windowColor="#c9b8ff"
-      seed={3}
-      scale={2.2}
-    />
-    <SkylineLayer
-      runRef={runRef}
-      z={-45}
-      parallax={0.55}
-      color="#6f5fbf"
-      windowColor="#ffcf7a"
-      seed={5}
-      scale={1.5}
-    />
+    {artFor('skyline-far') ? (
+      <PaintedSkyline
+        runRef={runRef}
+        art="skyline-far"
+        z={-80}
+        parallax={0.75}
+        height={44}
+        span={264}
+      />
+    ) : (
+      <SkylineLayer
+        runRef={runRef}
+        z={-80}
+        parallax={0.75}
+        color="#9a8ad8"
+        windowColor="#c9b8ff"
+        seed={3}
+        scale={2.2}
+      />
+    )}
+    {artFor('skyline-mid') ? (
+      <PaintedSkyline
+        runRef={runRef}
+        art="skyline-mid"
+        z={-45}
+        parallax={0.55}
+        height={30}
+        span={180}
+      />
+    ) : (
+      <SkylineLayer
+        runRef={runRef}
+        z={-45}
+        parallax={0.55}
+        color="#6f5fbf"
+        windowColor="#ffcf7a"
+        seed={5}
+        scale={1.5}
+      />
+    )}
     <SkylineLayer
       runRef={runRef}
       z={-30}

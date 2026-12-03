@@ -6,6 +6,9 @@ import type { Chaser as AlienKind } from '../../shared/outclimb/daily';
 import { alienCatch, seg } from './catchScene';
 import type { Run } from './run';
 import { INK, toonify } from './toon';
+import { ArtPlane } from './art/ArtPlane';
+import { artFor } from './art/load';
+import { ALIEN_POSE, type ArtName } from './art/names';
 
 // The alien, climbing the right face of the pile right below Pip. Four
 // originals, drawn to match their portraits (components/Portraits.tsx):
@@ -520,6 +523,39 @@ export const AlienModel = ({
   return <Stalker runRef={runRef} />;
 };
 
+// ---------------------------------------------------------------------------
+// Painted aliens (art/PROMPTS.md): once an alien's pose sheet exists, it's
+// drawn from that instead of its model. The chase moves, squash and catch
+// scenes in ChaserView still drive it; this only picks the pose.
+// ---------------------------------------------------------------------------
+
+const PAINTED: Partial<Record<AlienKind, { art: ArtName; height: number }>> = {
+  gloop: { art: 'alien-gloop', height: 1.45 },
+  brute: { art: 'alien-brute', height: 1.75 },
+};
+
+/** The painted look for `kind`, if its art has been generated. */
+const paintedFor = (kind: AlienKind) => {
+  const p = PAINTED[kind];
+  return p && artFor(p.art) ? p : null;
+};
+
+/** Metres climbed per hand-over-hand step. */
+const STEP_M = 0.3;
+
+/** Which painted pose the alien is in. */
+const paintedPose = (run: Run, kind: AlienKind, speed: number): number => {
+  if (run.catchT !== null) return ALIEN_POSE.lunge;
+  if (run.clockMs < run.stunUntil) return ALIEN_POSE.stunned;
+  const sinceLunge = run.time - run.lungeAt;
+  if (sinceLunge >= 0 && sinceLunge < 0.45) return ALIEN_POSE.lunge;
+  // The Brute's leap reads as a lunge.
+  if (kind === 'brute' && speed > 0.6) return ALIEN_POSE.lunge;
+  // Steps follow the climb, so it holds still when it isn't moving.
+  const step = Math.floor(run.chaserY / STEP_M);
+  return step % 2 === 0 ? ALIEN_POSE.climbA : ALIEN_POSE.climbB;
+};
+
 export const ChaserView = ({
   runRef,
   kind,
@@ -532,6 +568,8 @@ export const ChaserView = ({
   const lastY = useRef(0);
   const flash = useRef<Mesh>(null);
   const stars = useRef<Group>(null);
+  const speedRef = useRef(0);
+  const painted = paintedFor(kind);
   // Cel-shaded and inked, like the key art (again for each new alien).
   useLayoutEffect(() => {
     const b = body.current;
@@ -547,6 +585,7 @@ export const ChaserView = ({
     const y = run.chaserY;
     const speed = dt > 0 ? (y - lastY.current) / dt : 0;
     lastY.current = y;
+    speedRef.current = speed;
     // Mirrored, so the models' +x side faces the pile (and Pip).
     r.scale.x = -1;
 
@@ -604,7 +643,8 @@ export const ChaserView = ({
     b.position.y = -hit * 0.3;
     if (flash.current) flash.current.visible = lunge > 0.05 || hit > 0;
     if (stars.current) {
-      stars.current.visible = stunned;
+      // The painted stunned pose draws its own stars.
+      stars.current.visible = stunned && !painted;
       stars.current.rotation.y = now * 6;
     }
   });
@@ -612,7 +652,17 @@ export const ChaserView = ({
   return (
     <group ref={root}>
       <group ref={body}>
-        <AlienModel kind={kind} runRef={runRef} />
+        {painted ? (
+          // Mirrored back: the art already faces left, toward the pile.
+          <ArtPlane
+            name={painted.art}
+            height={painted.height}
+            flipX
+            frame={() => paintedPose(runRef.current, kind, speedRef.current)}
+          />
+        ) : (
+          <AlienModel kind={kind} runRef={runRef} />
+        )}
       </group>
       {/* A flash when it lunges at Pip or a bolt hits it. */}
       <mesh ref={flash} position={[0, 0.7, -0.1]} visible={false}>
