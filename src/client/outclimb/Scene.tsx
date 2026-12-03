@@ -523,7 +523,7 @@ export const Scene = ({
     <Driver runRef={runRef} paused={paused} />
     <CameraRig runRef={runRef} insetTop={insetTop} insetBottom={insetBottom} />
     <Sky runRef={runRef} chaser={chaser} />
-    <Backdrop runRef={runRef} />
+    <Backdrop />
     <BuildingBody key={runKey} b={building} />
     <ChaserView runRef={runRef} kind={chaser} />
     <Bolts runRef={runRef} />

@@ -1,22 +1,87 @@
 import { useFrame } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
+  CanvasTexture,
   RepeatWrapping,
   SRGBColorSpace,
-  TextureLoader,
   type Group,
   type Mesh,
 } from 'three';
-import facadeUrl from '../assets/tex-building.jpg?inline';
 import { FEEL, SIM } from '../../shared/outclimb/tuning';
+import { makeRng } from '../../shared/rng';
 import { BUILDING_LOOKS, GROUND, STREET } from './looks';
 import type { BuildingInfo, Run } from './run';
-import { toonify } from './toon';
+import { INK, toonify } from './toon';
 
-// The city: the building Pip's tower stands on (body, windows, roof), the street, a
-// distant skyline and the invaders' ships.
+// The city: the building Pip's tower stands on (body, windows, roof) and the
+// street. The skyline behind is in Sky.tsx.
 
 const DEPTH = 1.4;
+
+/** Floors drawn in one facade tile (it repeats up the building). */
+const TILE_FLOORS = 4;
+/** One floor's height, metres (the tile is as wide as the building). */
+const FLOOR_M = FEEL.buildingWidth / TILE_FLOORS;
+
+/**
+ * The building's front, drawn like the key art: flat wall, a darker ledge
+ * between floors, rounded windows with a navy outline, some lit, some dark,
+ * each with a glare streak.
+ */
+const makeFacade = (look: (typeof BUILDING_LOOKS)[number], seed: number) => {
+  const px = 512;
+  const c = document.createElement('canvas');
+  c.width = px;
+  c.height = px;
+  const g = c.getContext('2d');
+  if (g) {
+    const rng = makeRng(seed);
+    const floor = px / TILE_FLOORS;
+    g.fillStyle = look.wall;
+    g.fillRect(0, 0, px, px);
+    for (let f = 0; f < TILE_FLOORS; f++) {
+      const y0 = f * floor;
+      g.fillStyle = look.ledge;
+      g.fillRect(0, y0 + floor - 12, px, 12);
+      for (let w = 0; w < 4; w++) {
+        const ww = 74;
+        const wh = 70;
+        const x = 22 + w * 124;
+        const y = y0 + 22;
+        const lit = rng() < 0.45;
+        g.beginPath();
+        g.roundRect(x, y, ww, wh, 14);
+        g.fillStyle = lit ? look.lit : look.dark;
+        g.fill();
+        // Glare.
+        g.save();
+        g.clip();
+        g.fillStyle = 'rgba(255,255,255,0.35)';
+        g.beginPath();
+        g.moveTo(x + ww * 0.15, y + wh);
+        g.lineTo(x + ww * 0.45, y);
+        g.lineTo(x + ww * 0.62, y);
+        g.lineTo(x + ww * 0.32, y + wh);
+        g.fill();
+        g.restore();
+        g.lineWidth = 8;
+        g.strokeStyle = INK;
+        g.beginPath();
+        g.roundRect(x, y, ww, wh, 14);
+        g.stroke();
+        // Sill.
+        g.fillStyle = INK;
+        g.fillRect(x - 6, y + wh + 2, ww + 12, 7);
+      }
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = RepeatWrapping;
+  t.wrapT = RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+};
 
 /** The building under the tower: from the street up to its roof. */
 export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
@@ -27,120 +92,35 @@ export const BuildingBody = ({ b }: { b: BuildingInfo }) => {
     const r = root.current;
     return r ? toonify(r, { ink: 0.05 }) : undefined;
   }, []);
-  // The generated facade, tiled about every 2.3 m.
+  // The facade: one tile across, repeating up the building.
   const facade = useMemo(() => {
-    const t = new TextureLoader().load(facadeUrl);
-    t.colorSpace = SRGBColorSpace;
-    t.wrapS = RepeatWrapping;
-    t.wrapT = RepeatWrapping;
-    t.repeat.set(FEEL.buildingWidth / 2.3, height / 2.3);
-    t.anisotropy = 4;
+    const t = makeFacade(look, b.look + 7);
+    t.repeat.set(1, height / (FLOOR_M * TILE_FLOORS));
     return t;
-  }, [height]);
+  }, [height, look, b.look]);
+  useEffect(() => () => facade.dispose(), [facade]);
   return (
     <group ref={root} position={[b.x, 0, 0]}>
       <mesh position={[0, GROUND + height / 2 - 0.6, -0.3]} receiveShadow>
         <boxGeometry args={[FEEL.buildingWidth, height, DEPTH + 1]} />
-        <meshStandardMaterial color={look.wall} map={facade} roughness={0.85} />
+        <meshStandardMaterial color="#ffffff" map={facade} roughness={0.85} />
       </mesh>
       {/* The roof slab the blocks stand on. */}
       <mesh position={[0, b.roof - 0.3, 0]} receiveShadow castShadow>
         <boxGeometry args={[SIM.baseW, 0.6, DEPTH + 0.4]} />
-        <meshStandardMaterial color="#77716a" flatShading />
+        <meshStandardMaterial color={look.ledge} />
       </mesh>
     </group>
   );
 };
 
-/** The street, and the alien ships hovering over the city. */
-export const Backdrop = ({ runRef }: { runRef: { current: Run } }) => {
-  const ships = useRef<(Group | null)[]>([]);
-  const lights = useRef<(Mesh | null)[]>([]);
-  useLayoutEffect(() => {
-    const undo = ships.current.map((g) =>
-      g ? toonify(g, { ink: 0.06, minInk: 0.3 }) : () => undefined
-    );
-    return () => undo.forEach((u) => u());
-  }, []);
-  useFrame(({ clock }) => {
-    const run = runRef.current;
-    const t = clock.elapsedTime;
-    ships.current.forEach((g, i) => {
-      if (!g) return;
-      g.position.set(
-        run.camX + (i - 1) * 10 + Math.sin(t * 0.3 + i) * 2.5,
-        run.camY + 7 + i * 1.8 + Math.sin(t * 0.8 + i * 2) * 0.4,
-        -24 - i * 5
-      );
-      g.rotation.z = Math.sin(t * 0.6 + i) * 0.08;
-      g.rotation.y = t * 0.4;
-    });
-    // Rim lights chase round each hull.
-    lights.current.forEach((m, k) => {
-      if (m) m.scale.setScalar(0.6 + 0.6 * Math.max(0, Math.sin(t * 6 - k)));
-    });
-  });
-  return (
-    <group>
-      <mesh position={[0, GROUND - 0.25, -6]} receiveShadow>
-        <boxGeometry args={[400, 0.5, 40]} />
-        <meshBasicMaterial color={STREET} />
-      </mesh>
-      {[0, 1, 2].map((i) => (
-        <group
-          key={i}
-          ref={(g) => {
-            ships.current[i] = g;
-          }}
-        >
-          <mesh scale={[1, 0.24, 1]}>
-            <sphereGeometry args={[2.2, 24, 10]} />
-            <meshStandardMaterial color="#d6d0ea" />
-          </mesh>
-          <mesh position={[0, -0.25, 0]} scale={[1, 0.2, 1]}>
-            <sphereGeometry args={[1.3, 16, 8]} />
-            <meshStandardMaterial color="#8f88b0" />
-          </mesh>
-          <mesh position={[0, 0.38, 0]}>
-            <sphereGeometry
-              args={[0.85, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]}
-            />
-            <meshStandardMaterial
-              color="#8af59a"
-              emissive="#4ddf6a"
-              emissiveIntensity={0.4}
-            />
-          </mesh>
-          {Array.from({ length: 8 }, (_, k) => (
-            <mesh
-              key={k}
-              ref={(m) => {
-                lights.current[i * 8 + k] = m;
-              }}
-              position={[
-                Math.cos((k / 8) * Math.PI * 2) * 2.05,
-                0,
-                Math.sin((k / 8) * Math.PI * 2) * 2.05,
-              ]}
-            >
-              <sphereGeometry args={[0.12, 6, 4]} />
-              <meshBasicMaterial color="#ffe36b" fog={false} />
-            </mesh>
-          ))}
-          <mesh position={[0, -1.7, 0]}>
-            <coneGeometry args={[1.5, 3, 16, 1, true]} />
-            <meshBasicMaterial
-              color="#9dffb0"
-              transparent
-              opacity={0.16}
-              depthWrite={false}
-            />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-};
+/** The street at the foot of the building. */
+export const Backdrop = () => (
+  <mesh position={[0, GROUND - 0.25, -6]} receiveShadow>
+    <boxGeometry args={[400, 0.5, 40]} />
+    <meshBasicMaterial color={STREET} />
+  </mesh>
+);
 
 /** Bolts in flight, from Pip to the alien. */
 export const Bolts = ({ runRef }: { runRef: { current: Run } }) => {

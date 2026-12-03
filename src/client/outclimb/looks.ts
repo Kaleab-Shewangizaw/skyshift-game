@@ -18,12 +18,15 @@ export const LOOKS: Record<Chaser, Look> = {
   stalker: { body: '#16121f', eye: '#c8ff3c', sky: '#8e93b8' },
 };
 
-/** Building styles: wall colour and lit-window colour. */
+/**
+ * Styles for the building under the tower, to match the key art: wall,
+ * the darker ledge between floors, and lit and dark windows.
+ */
 export const BUILDING_LOOKS = [
-  { wall: '#ffd8cc', window: '#ffe9a8' },
-  { wall: '#ffffff', window: '#d9f1ff' },
-  { wall: '#cfdcff', window: '#a8e6ff' },
-  { wall: '#ffeccc', window: '#fff3c4' },
+  { wall: '#ff9e7a', ledge: '#e0705a', lit: '#ffd66b', dark: '#4b3f8f' },
+  { wall: '#5fd0c0', ledge: '#3aa596', lit: '#fff0a8', dark: '#3d3478' },
+  { wall: '#b9a4ff', ledge: '#8f78e0', lit: '#ffe08a', dark: '#3f3483' },
+  { wall: '#ffc857', ledge: '#e09c2e', lit: '#fff4c2', dark: '#4b3f8f' },
 ] as const;
 
 export const STREET = '#3a3270';

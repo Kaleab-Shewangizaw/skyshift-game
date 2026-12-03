@@ -11,6 +11,8 @@ import {
   Mesh,
   MeshBasicMaterial,
   MirroredRepeatWrapping,
+  ShaderMaterial,
+  Texture,
   type PlaneGeometry,
   Shape,
   ShapeGeometry,
@@ -22,6 +24,7 @@ import { makeRng } from '../../shared/rng';
 import { LOOKS } from './looks';
 import type { Run } from './run';
 import { artFor, artTexture } from './art/load';
+import { createGlowSpriteTexture } from './textures';
 import type { ArtName } from './art/names';
 
 // The world around the tower, and how it changes as Pip climbs: the sky
@@ -137,8 +140,9 @@ const Dome = ({
       <points ref={stars} geometry={starGeo} renderOrder={-1}>
         <pointsMaterial
           ref={starMat}
+          map={starDot}
           color="#fff8e0"
-          size={1.4}
+          size={2.2}
           sizeAttenuation
           transparent
           opacity={0}
@@ -154,6 +158,9 @@ type Tower = { x: number; w: number; h: number };
 
 /** What the skyline silhouettes fade to up high. */
 const NIGHT = new Color('#231d4a');
+
+/** Stars are soft round dots, not squares. */
+const starDot = createGlowSpriteTexture();
 
 /** The skyline stops following the camera above this height, metres. */
 const SKYLINE_FOLLOW_MAX = 70;
@@ -241,7 +248,44 @@ const SkylineLayer = ({
   );
 };
 
-/** A painted skyline strip (art/PROMPTS.md) in place of a drawn layer. */
+const STRIP_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+// The strip, tinted and hazed toward the sky (far layers fade into it),
+// standing on a solid base of its own bottom colour so no sky shows below.
+const STRIP_FRAG = /* glsl */ `
+  uniform sampler2D map;
+  uniform float repeat;
+  uniform float offset;
+  uniform float split;
+  uniform vec3 tint;
+  uniform vec3 base;
+  uniform vec3 haze;
+  uniform float hazeAmt;
+  varying vec2 vUv;
+  void main() {
+    vec4 c;
+    if (vUv.y < split) c = vec4(base, 1.0);
+    else {
+      vec2 uv = vec2(vUv.x * repeat + offset, (vUv.y - split) / (1.0 - split));
+      c = texture2D(map, uv);
+      c.rgb *= tint;
+    }
+    c.rgb = mix(c.rgb, haze, hazeAmt);
+    if (c.a < 0.01) discard;
+    gl_FragColor = c;
+    #include <colorspace_fragment>
+  }
+`;
+
+/** How far each painted layer's base runs down below the strip, metres. */
+const STRIP_BASE = 60;
+
+/** A painted skyline strip (art/PROMPTS.md), in place of a drawn layer. */
 const PaintedSkyline = ({
   runRef,
   art,
@@ -249,6 +293,10 @@ const PaintedSkyline = ({
   parallax,
   height,
   span,
+  tint = '#ffffff',
+  base,
+  haze,
+  offset = 0,
 }: {
   runRef: { current: Run };
   art: ArtName;
@@ -258,41 +306,66 @@ const PaintedSkyline = ({
   height: number;
   /** How wide the city runs, metres (the strip repeats, mirrored). */
   span: number;
+  /** Multiplies the art (darker for nearer copies). */
+  tint?: string;
+  /** The colour along the strip's bottom edge, continued below it. */
+  base: string;
+  /** How much the layer fades into the sky, 0..1. */
+  haze: number;
+  /** Shifts the strip sideways, in repeats (so two copies don't line up). */
+  offset?: number;
 }) => {
-  const mesh = useRef<Mesh<PlaneGeometry, MeshBasicMaterial>>(null);
+  const mesh = useRef<Mesh<PlaneGeometry, ShaderMaterial>>(null);
   const frame = artFor(art)?.[0];
   const material = useMemo(() => {
     if (!frame) return null;
     const map = artTexture(frame.url).clone();
     map.wrapS = MirroredRepeatWrapping;
-    map.repeat.set(span / ((height * frame.w) / frame.h), 1);
     map.needsUpdate = true;
-    return new MeshBasicMaterial({
-      map,
+    return new ShaderMaterial({
+      uniforms: {
+        map: { value: map },
+        repeat: { value: span / ((height * frame.w) / frame.h) },
+        offset: { value: offset },
+        split: { value: STRIP_BASE / (STRIP_BASE + height) },
+        tint: { value: new Color(tint) },
+        base: { value: new Color(base).multiply(new Color(tint)) },
+        haze: { value: new Color() },
+        hazeAmt: { value: haze },
+      },
+      vertexShader: STRIP_VERT,
+      fragmentShader: STRIP_FRAG,
       transparent: true,
       depthWrite: false,
-      fog: false,
     });
-  }, [frame, height, span]);
+  }, [frame, height, span, tint, base, haze, offset]);
   useEffect(
     () => () => {
-      material?.map?.dispose();
+      const map: unknown = material?.uniforms.map?.value;
+      if (map instanceof Texture) map.dispose();
       material?.dispose();
     },
     [material]
   );
-  useFrame(() => {
+  useFrame(({ scene }) => {
     const m = mesh.current;
     if (!m) return;
-    // Darkens toward night as Pip climbs, like the drawn layers.
+    const u = m.material.uniforms;
+    // Haze toward the sky's horizon colour (the fog tracks it), so the
+    // city goes from dawn to dusk to night along with the sky.
     const night = Math.min(1, Math.max(0, (runRef.current.camY - 40) / 110));
-    m.material.color.set('#ffffff').lerp(NIGHT, night * 0.85);
+    const fogColor = scene.fog?.color;
+    const hz = u.haze?.value;
+    if (fogColor && hz instanceof Color) hz.copy(fogColor);
+    const amt = u.hazeAmt;
+    if (amt) amt.value = Math.min(0.85, haze + night * 0.25);
     const follow = Math.min(runRef.current.camY, SKYLINE_FOLLOW_MAX);
-    m.position.set(0, follow * parallax - 8 + height / 2, z);
+    const full = height + STRIP_BASE;
+    m.position.set(0, follow * parallax - 8 + height - full / 2, z);
   });
   if (!material) return null;
   return (
-    <mesh ref={mesh} material={material} scale={[span, height, 1]}>
+    <mesh ref={mesh} material={material} scale={[span, height + STRIP_BASE, 1]}>
       <planeGeometry args={[1, 1]} />
     </mesh>
   );
@@ -424,6 +497,8 @@ export const Sky = ({
         parallax={0.75}
         height={24}
         span={264}
+        base="#8d85b4"
+        haze={0.4}
       />
     ) : (
       <SkylineLayer
@@ -437,34 +512,54 @@ export const Sky = ({
       />
     )}
     {artFor('skyline-mid') ? (
-      <PaintedSkyline
-        runRef={runRef}
-        art="skyline-mid"
-        z={-45}
-        parallax={0.55}
-        height={15}
-        span={180}
-      />
+      <>
+        <PaintedSkyline
+          runRef={runRef}
+          art="skyline-mid"
+          z={-45}
+          parallax={0.55}
+          height={15}
+          span={180}
+          tint="#d9ccff"
+          base="#3b3459"
+          haze={0.22}
+        />
+        {/* The nearest layer: the same city, closer, darker, shifted. */}
+        <PaintedSkyline
+          runRef={runRef}
+          art="skyline-mid"
+          z={-30}
+          parallax={0.35}
+          height={12}
+          span={140}
+          tint="#9c8cd6"
+          base="#3b3459"
+          haze={0.05}
+          offset={0.43}
+        />
+      </>
     ) : (
-      <SkylineLayer
-        runRef={runRef}
-        z={-45}
-        parallax={0.55}
-        color="#6f5fbf"
-        windowColor="#ffcf7a"
-        seed={5}
-        scale={1.5}
-      />
+      <>
+        <SkylineLayer
+          runRef={runRef}
+          z={-45}
+          parallax={0.55}
+          color="#6f5fbf"
+          windowColor="#ffcf7a"
+          seed={5}
+          scale={1.5}
+        />
+        <SkylineLayer
+          runRef={runRef}
+          z={-30}
+          parallax={0.35}
+          color="#45397f"
+          windowColor="#ffd66b"
+          seed={8}
+          scale={1.1}
+        />
+      </>
     )}
-    <SkylineLayer
-      runRef={runRef}
-      z={-30}
-      parallax={0.35}
-      color="#45397f"
-      windowColor="#ffd66b"
-      seed={8}
-      scale={1.1}
-    />
     <Clouds runRef={runRef} chaser={chaser} />
   </group>
 );
