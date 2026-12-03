@@ -32,7 +32,7 @@ import {
 import { Scene } from './Scene';
 import { BalanceBar, HowToStack } from './Coaching';
 import { CATCH_S, catchDark } from './catchScene';
-import logoUrl from '../assets/logo.png?inline';
+import logoUrl from '../assets/logo.png';
 import {
   CheckIcon,
   CrownIcon,

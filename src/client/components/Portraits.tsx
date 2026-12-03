@@ -1,7 +1,7 @@
 import type { Chaser } from '../../shared/outclimb/daily';
-import alienSwarmImg from '../assets/alien-swarm.png?inline';
-import pipCaughtImg from '../assets/pip-caught.png?inline';
-import pipImg from '../assets/pip.png?inline';
+import alienSwarmImg from '../assets/alien-swarm.png';
+import pipCaughtImg from '../assets/pip-caught.png';
+import pipImg from '../assets/pip.png';
 
 type PortraitProps = {
   className?: string;
