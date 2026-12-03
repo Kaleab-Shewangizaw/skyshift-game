@@ -18,7 +18,7 @@ import { scoreInput } from '../../shared/scoring';
 import { shareText } from '../../shared/share';
 import { parseSubmitRequest } from '../../shared/validate';
 import { DAY_TTL_S, joinedKey, sharedKey } from '../core/keys';
-import { postUrl, todayPostId } from '../core/posts';
+import { ensureScoresThread, postUrl, todayPostId } from '../core/posts';
 import {
   finishRun,
   readAttempt,
@@ -148,7 +148,7 @@ api.post('/submit', async (c) => {
   });
 });
 
-/** Post the viewer's result as a comment, from their own account. */
+/** Post the viewer's result as a reply to the scores thread, from their own account. */
 api.post('/share', async (c) => {
   const meta = postMeta();
   const { userId, postId } = context;
@@ -173,9 +173,11 @@ api.post('/share', async (c) => {
   await redis.expire(key, DAY_TTL_S);
   const standing = await readStanding(meta.dateKey, attempt.score);
   try {
+    // A reply to the app's pinned scores comment, not a top-level comment.
+    const threadId = await ensureScoresThread(postId, meta.dateKey);
     // The text is rebuilt here from the stored result, never taken from the client.
     await reddit.submitComment({
-      id: postId,
+      id: threadId,
       text: shareText(meta.dateKey, attempt.result, standing),
       runAs: 'USER',
     });
@@ -184,7 +186,7 @@ api.post('/share', async (c) => {
     else await redis.hSet(key, { [userId]: before });
     throw error;
   }
-  return c.json<ActionResponse>({ ok: true, message: 'Shared as a comment!' });
+  return c.json<ActionResponse>({ ok: true, message: 'Shared in the scores thread!' });
 });
 
 api.post('/join', async (c) => {

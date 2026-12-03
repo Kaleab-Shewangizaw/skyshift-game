@@ -21,3 +21,5 @@ export const joinedKey = 'joined';
 
 /** Day data is kept for 60 days so old posts can still show results. */
 export const DAY_TTL_S = 60 * 60 * 24 * 60;
+/** The id of the app's pinned comment that shared scores reply to. */
+export const scoresThreadKey = (dateKey: string) => `scores:${dateKey}`;

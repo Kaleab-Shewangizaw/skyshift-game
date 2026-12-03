@@ -15,3 +15,9 @@ export const shareText = (
   const rank = standing ? ` · #${standing.rank}` : '';
   return `Outclimb · Day ${dayNumber(dateKey)} · vs the ${alien} · Pip climbed ${Math.round(result.height)}m${stars ? ` · ${stars}/3 stars` : ''} · combo x${result.bestCombo}${rank}`;
 };
+
+/** The app's pinned comment on each day's post. Shared scores reply to it. */
+export const scoresThreadText = (dateKey: string): string => {
+  const alien = ALIEN_INFO[dailyConfig(dateKey).chaser].name;
+  return `**Day ${dayNumber(dateKey)}: today's climbs go here.** Share your run from the game and it lands as a reply to this comment. How did you get past the ${alien}? Tips, close calls and near misses welcome.`;
+};

@@ -222,7 +222,7 @@ devvit, react, three.js, react-three-fiber, typescript, tailwindcss, vite, hono,
 3. (20-50 s) An official run: a few PERFECTs, the "+1 LIFE!" pop, the Balance
    bar warning, a topple, and the alien jumping closer.
 4. (50-65 s) Pip kicks the alien away with a life, then gets caught.
-5. (65-80 s) The result card and leaderboard, then sharing to the comments.
+5. (65-80 s) The result card and leaderboard, then sharing it into the pinned scores thread.
 6. (80-90 s) A quick cut of the other aliens. End on the logo.
 
 Record on a phone: most Reddit players are on mobile.
