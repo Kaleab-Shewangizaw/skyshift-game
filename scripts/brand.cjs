@@ -166,12 +166,36 @@ const icon = async () => {
     .resize(256, 256)
     .png()
     .toFile(path.join(OUT, 'icon-256.png'));
+  // The app's promotional icon (Devvit "Your assets"): the same, sharper.
+  await sharp(big).png().toFile(path.join(OUT, 'promo-icon-512.png'));
+};
+
+/** The app's tile image (Devvit "Your assets"): 560x256. */
+const tileImage = async () => {
+  const W = 560;
+  const H = 256;
+  const city = await tile(A('sprites/skyline-mid-0.png'), W, 110);
+  const logo = await fit(A('logo.png'), { width: 300 });
+  const lm = await sharp(logo).metadata();
+  const pip = await fit(A('pip.png'), { height: 150 });
+  const gloop = await fit(A('sprites/alien-gloop-0.png'), { height: 150 });
+  const gm = await sharp(gloop).metadata();
+  await sharp(sky(W, H))
+    .composite([
+      { input: city, left: 0, top: H - 110 },
+      { input: logo, left: 22, top: Math.round((H - lm.height) / 2) - 18 },
+      { input: gloop, left: 330, top: H - gm.height },
+      { input: pip, left: 395, top: 40 },
+    ])
+    .png()
+    .toFile(path.join(OUT, 'tile-560x256.png'));
 };
 
 (async () => {
   await banner(1920, 384, 'banner-1920x384.png');
   await banner(1600, 480, 'banner-mobile-1600x480.png', 0.78);
   await icon();
+  await tileImage();
   console.log('ok');
 })().catch((e) => {
   console.error(e);

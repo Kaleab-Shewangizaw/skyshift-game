@@ -120,7 +120,22 @@ Good luck, and keep Pip climbing.
   **Create today's Outclimb post**.
 - Play one official run and share it, so judges see a real leaderboard.
 
-## 2. Devpost submission
+## 2. App assets (developers.reddit.com → your app → "Your assets")
+
+| Field                          | File or text                                                     |
+| ------------------------------ | ---------------------------------------------------------------- |
+| Promotional icon               | `launch/promo-icon-512.png`                                      |
+| Featuring asset (MP4)          | `launch/featuring-1500x1000.mp4` (25 s, 1500x1000, no sound)     |
+| Fallback asset                 | `launch/featuring-fallback-1500x1000.jpg` (a still of the video) |
+| Tile image                     | `launch/tile-560x256.png`                                        |
+| Featuring description (35 max) | `Stack fast. Outclimb the alien!` (31)                           |
+| Tile tagline (20 max)          | `Outclimb the alien` (18)                                        |
+
+The icon and tile come from `node scripts/brand.cjs`. The video is a scripted
+official run, cut to its best moments: the alien's entrance, PERFECT combos,
+"+1 LIFE!", Pip kicking the alien away, and the catch.
+
+## 3. Devpost submission
 
 Category: the main daily game category (Outclimb is new, not a port).
 
@@ -198,9 +213,10 @@ devvit, react, three.js, react-three-fiber, typescript, tailwindcss, vite, hono,
 
 Record on a phone: most Reddit players are on mobile.
 
-## 3. Final checklist
+## 4. Final checklist
 
 - [ ] Description, sidebar widget, rules, flairs and welcome post are in.
+- [ ] App assets uploaded (section 2).
 - [ ] Old test posts are deleted and today's tower is posted.
 - [ ] An official run on a phone works end to end.
 - [ ] Final `npm run deploy` and `npx devvit install skyshift_game_dev`.
