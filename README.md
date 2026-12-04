@@ -1,79 +1,92 @@
-# Outclimb (Devvit Web)
+# Outclimb
 
-A daily one-tap game for Reddit, built for the Game of the Day hackathon.
+A daily one-tap stacking game for Reddit. Every day a new alien chases Pip up
+a tower of junk. Drop each piece from the swinging crane, land PERFECTs to
+fight the alien off, and see how high Pip gets before it catches up.
 
-Aliens are invading the city. You're the crane operator; Pip is a small
-climber stuck on the rooftops, and one of them has seen Pip. Swing each piece of city junk (crates, cars, fridges, couches…)
-in on the crane and tap to drop it. Build Pip a way up before the aliens
-catch up. It never ends: the higher Pip gets, the faster it climbs.
+Built with Devvit Web for the Reddit Game of the Day hackathon.
 
 ## How to play
 
-- **One tap** drops the block hanging from the crane. That's the only control.
-- **Land it centred for a PERFECT.** Pip throws a bolt at the alien: it's
-  stunned for a second and knocked down (further with every combo step).
-  Every 5th combo step is a **grapple burst** that leaves it well behind.
-- **Off-centre** pieces land where they fall and make the tower lean. Too
-  much lean and the top topples off, but only the **top 8 pieces** can
-  topple: lower down the pile has settled, so an old mistake never brings
-  a good run down later. The crane follows the top of the pile.
-- **The chase.** The alien is always right below Pip, never more than 4 m
-  back. A **bump** (a miss, a topple, or a block landed far off-centre) puts
-  it right behind Pip. **Bump again while it's that close and it has Pip.**
-  Clean blocks and PERFECTs get Pip back out of reach.
-- **The rush.** The run is endless. The swing speeds up with every block, and
-  every 8 blocks the alien climbs a level faster (**SPEED UP!**). Hesitate
-  and it catches up on its own.
-- **Score** = Pip's height + the combo bonus.
+- **Tap to drop.** A crane swings a piece of city junk (a crate, a car, a
+  fridge, a couch...) over the tower. The piece falls straight down.
+- **Dead centre is a PERFECT.** The alien is stunned and knocked back, and
+  Pip fights back with a new move every time: a wrench, a slingshot, a drop
+  kick, a wrecking ball, an anvil... Close but not quite is a **NICE**: Pip
+  throws something silly, like a rubber duck or a cream pie.
+- **5 PERFECTs in a row earn a life** (up to 3). When the alien grabs Pip,
+  Pip kicks it away instead.
+- **Watch the Balance bar.** Off-centre pieces stay on but make the tower
+  lean. Too much weight over one side and the top falls. Once 3 pieces sit
+  on top of a piece, its lean is forgiven.
+- **Only a miss or a topple is a bump.** The alien jumps right behind Pip.
+  Bump again while it's there and it has Pip.
+- **It never ends, and it only gets faster.** The swing speeds up with every
+  piece, and the alien climbs faster every 5 pieces.
+- **Score** is Pip's height plus a combo bonus for PERFECTs in a row.
 
-## The daily run
+## Every day
 
-- Every UTC day has a chapter: one alien, harder later in the week
-  (Mon/Tue easy → Sun hardest):
-  🟢 **Gloop** (steady), 🗿 **Brute** (waits, then leaps),
-  🦇 **Swarm** (fast and twitchy), 👁️ **Stalker** (pounces if you hesitate;
-  weekends only).
-- Posts are titled like `Outclimb · Day 9 · 🦇 Swarm`
-  and created by a 00:05 UTC cron job (or the mod menu, never twice a day).
-- **One official run per user per day**, plus unlimited **practice** runs
-  (random seed, never on the leaderboard).
-- **Stars** ⭐/⭐⭐/⭐⭐⭐: the day's targets are the median scores of bot
-  players at 70/85/95% PERFECT accuracy on that day's config.
+- A new post is made automatically at 00:05 UTC, titled like
+  `Outclimb · Day 9 · Swarm`. Moderators can also make it from the
+  subreddit menu: **Create today's Outclimb post** (it never makes two a day).
+- Each day has one alien, and the days get harder through the week:
+  - **The Gloop:** slow, steady, never stops.
+  - **The Brute:** waits... then leaps.
+  - **The Swarm:** fast and twitchy.
+  - **The Stalker:** hesitate and it pounces.
+- **Three official runs a day.** Your best one goes on the day's leaderboard.
+  A run counts as soon as it starts. **Practice** is unlimited and never
+  scored.
+- **Stars:** 1, 2 or 3 stars for the day's target heights. Today's best is
+  marked with a crown on the height meter.
 - The result card shows your height, stars, rank, streak and the day's top
-  five, and can post your result as a comment.
+  five.
 
 ## Fair scores
 
-All the rules live in one pure, deterministic function,
-`simulate(dropTimes, config)` in `src/shared/outclimb/sim.ts`. The client
-sends only its tap times; the server replays them and stores the real
-score. Every tunable number is in `src/shared/outclimb/tuning.ts` (`SIM`
-changes scores, `FEEL` is look and sound only).
+Everyone gets the same tower, alien and crane on the same day. All the rules
+live in one deterministic simulation shared by the client and the server
+(`src/shared/outclimb/sim.ts`). The client sends only the times you tapped.
+The server replays the whole run to score it, so official scores can't be
+faked.
+
+## What the app does on Reddit
+
+- **Creates one post a day** in the subreddit it's installed in (scheduler
+  and moderator menu item), and adds one pinned app comment to it where
+  players share their scores.
+- **Posts a comment as the player, only when they tap Share.** The reply
+  goes under the pinned scores comment. Its text is built on the server from
+  the player's stored result; nothing the client sends is posted.
+- **Subscribes the player to the subreddit, only when they tap Join.**
+- It does not read or post anything else, and it makes no external requests.
+
+## Data stored
+
+Redis, per installation:
+
+- Per day (kept for 60 days): each player's best official run, how many
+  official runs they started, the day's leaderboard, the day's post id, the
+  scores comment id, and the last score each player shared.
+- Per player: their daily streak (days in a row with an official run) and
+  whether they joined through the in-game prompt.
+
+Players are stored by Reddit user id. Nothing else about them is kept.
 
 ## Tech
 
-Devvit Web, React 19, three.js via react-three-fiber, Hono on the server,
-Redis for runs, leaderboards (`lb:{date}`) and streaks. Sounds are
-synthesized with Web Audio; there are no image or audio files.
+Devvit Web: React 19, three.js via React Three Fiber, Tailwind CSS 4 and Vite
+on the client; Hono on the server; Redis for runs, leaderboards and streaks.
+Sound effects are synthesized with Web Audio. The aliens and skyline are
+painted images in `src/client/assets`.
 
-## Commands
+## Development
 
 - `npm run play`: the game in the browser with a local fake backend
-  (http://localhost:5173/game.html; `?chaser=swarm` puts one alien on every
-  practice building; "reset today" clears your official run).
+  (http://localhost:5173/game.html).
 - `npm run dev`: `devvit playtest` on the dev subreddit.
 - `npm run test:types`, `npm run lint`, `npm run test:unit`, `npm run build`.
-
-Never run `devvit publish`. This app is not submitted for review.
-
-## What's next
-
-- **Pickups:** things to grab on the way up.
-- **Separate throw controls:** aiming Pip's bolts yourself.
-- **The community escape:** every official run adds Pip's height to the
-  sub's total, toward a daily goal: "r/<sub> escaped the invasion: 4,210m".
-- Music that softens on the rooftops and builds back up (only the heartbeat
-  and stings exist now).
-- Art, onboarding hints, the inline splash card.
-
-Special block types (jelly, ice, anvil…) were cut from the plan.
+- `npm run deploy`: checks, then `devvit upload`.
+- Every tunable number is in `src/shared/outclimb/tuning.ts` (`SIM` changes
+  scores, `FEEL` is look and sound only).
